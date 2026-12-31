@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { Changes, People, Person } from '@/types/family';
 import {
-  applyChanges, childrenOf, descendantsOf, fileIdsOf, firstNameOf, isFormer, maidenNameOf, parentsOf, partnersOf, petsOf, relationsOf, webAddress,
+  applyChanges, childrenOf, descendantsOf, fileIdsOf, firstNameOf, isFormer, isUnknown, maidenNameOf, parentsOf, partnersOf, petsOf, relationsOf, siblingsOf, webAddress,
 } from './family';
 import { FILE_TYPES } from './files';
 
@@ -30,6 +30,8 @@ export function closeTo(people: People, me: string | undefined): Set<string> {
 
 const idsOf = (person: Person) => person.files.map(file => file.id);
 const includesAll = (all: string[], some: string[]) => some.every(id => all.includes(id));
+const sameIds = (a: string[], b: string[]) => a.length === b.length && includesAll(a, b);
+const relativesOf = (people: People, id: string) => [...parentsOf(people, id), ...partnersOf(people, id), ...childrenOf(people, id), ...petsOf(people, id)];
 const withoutPartners = (person: Person) => ({ ...person, partners: [], former: [] });
 
 /** Whether a family member may make these changes directly. Everything else waits for the owner. */
@@ -38,12 +40,24 @@ export function mayApply(people: People, me: string | undefined, changes: Change
   const after = applyChanges(people, changes);
   const linkable = (id: string) => close.has(id) || !people[id];
 
+  /** Someone new counts as added to a close relative also when only unnamed new people stand between them. */
+  const attached = (id: string, seen = new Set([id])): boolean => relativesOf(after, id).some(other => close.has(other)
+    || (!people[other] && isUnknown(after[other]) && !seen.has(other) && attached(other, seen.add(other))));
+  /** A new parent of a close relative is also the parent of that relative's full brothers and sisters. */
+  const sharesNewParent = (id: string, person: Person) => {
+    const [parents, oldParents] = [parentsOf(after, id), parentsOf(people, id)];
+    return isDeepStrictEqual({ ...withoutPartners(people[id]), parents: [] }, { ...withoutPartners(person), parents: [] })
+      && siblingsOf(people, id).some(other => close.has(other) && sameIds(parentsOf(people, other), oldParents) && sameIds(parentsOf(after, other), parents));
+  };
+
   const allowed = Object.entries(changes).every(([id, person]) => {
     if (!person) return false;
     const partners = partnersOf(after, id);
     if (!people[id]) {
-      const relatives = [...parentsOf(after, id), ...partners, ...childrenOf(after, id), ...petsOf(after, id)];
-      return relatives.every(linkable) && relatives.some(other => close.has(other));
+      // Children hold the link to their parents, so theirs is checked with their own change.
+      const children = childrenOf(after, id).filter(child => close.has(child));
+      const otherParent = (other: string) => children.some(child => parentsOf(after, child).includes(other));
+      return parentsOf(after, id).every(linkable) && partners.every(other => linkable(other) || otherParent(other)) && attached(id);
     }
     const old = partnersOf(people, id);
     const partnersFine = includesAll(partners, old)
@@ -53,7 +67,7 @@ export function mayApply(people: People, me: string | undefined, changes: Change
     // Saving someone moves their partner links between the two records, so an untouched partner can be in here.
     if (isDeepStrictEqual(withoutPartners(people[id]), withoutPartners(person))) return partnersFine;
     const [parents, oldParents] = [parentsOf(after, id), parentsOf(people, id)];
-    return partnersFine && close.has(id)
+    return partnersFine && (close.has(id) || sharesNewParent(id, person))
       && includesAll(parents, oldParents) && parents.every(other => oldParents.includes(other) || linkable(other))
       && (id === me || includesAll(idsOf(person), idsOf(people[id])));
   });
@@ -134,7 +148,7 @@ export function matchName(people: People, name: string): string[] {
     const first = firstNameOf(person);
     return [person.name, person.birthName, `${first} ${maidenNameOf(person)}`, person.name.replace(/\s.*\s/, ' ')].map(plain);
   };
-  return Object.keys(people).filter(id => !people[id].kind && namesOf(people[id]).includes(plain(name)));
+  return Object.keys(people).filter(id => !people[id].kind && !isUnknown(people[id]) && namesOf(people[id]).includes(plain(name)));
 }
 
 export const filesIn = (people: Changes) => Object.values(people).flatMap(person => (person ? fileIdsOf(person) : []));

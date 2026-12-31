@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import type { Changes, People } from '@/types/family';
 import { describeChanges } from '@/utils/describe';
-import { lifespan } from '@/utils/family';
+import { isUnknown, lifespan, nameOf } from '@/utils/family';
 import { t } from '@/utils/language';
 import ActionButton from './ActionButton';
 import LanguageSwitch, { useLanguage } from './LanguageSwitch';
@@ -22,8 +22,8 @@ interface Props {
 export default function AccountView({ people, me, isOwner, accounts, suggestions }: Props) {
   useLanguage();
   const account = accounts.find(each => each.id === me);
-  const nameOf = (id?: string) => (id ? people[id].name : t('nobody on the tree'));
-  const options = Object.keys(people).filter(id => !people[id].kind)
+  const named = (id?: string) => (id ? nameOf(people[id]) : t('nobody on the tree'));
+  const options = Object.keys(people).filter(id => !people[id].kind && !isUnknown(people[id]))
     .map((id): [string, string] => [id, [people[id].name, lifespan(people[id])].filter(Boolean).join(', ')])
     .sort(([, a], [, b]) => a.localeCompare(b));
   const link = (each: Listed, action: string) => (
@@ -40,7 +40,7 @@ export default function AccountView({ people, me, isOwner, accounts, suggestions
       <h1>{account?.name}</h1>
       {account && (isOwner
         ? <div className="actions">{t('You on the tree')} {link(account, t('Save'))}</div>
-        : <p>{t('You on the tree')}: {nameOf(account.personId)}</p>)}
+        : <p>{t('You on the tree')}: {named(account.personId)}</p>)}
 
       {isOwner && (
         <section>
@@ -93,7 +93,7 @@ export default function AccountView({ people, me, isOwner, accounts, suggestions
             <article key={each.id}>
               <h3>{each.name}</h3>
               <p>{each.email}</p>
-              <p>{t('On the tree')}: {nameOf(each.personId)}</p>
+              <p>{t('On the tree')}: {named(each.personId)}</p>
               <ActionButton url="/api/account" className="link" question={t('Remove this account?')} body={{ action: 'remove', id: each.id }}>{t('Remove account')}</ActionButton>
             </article>
           ))}

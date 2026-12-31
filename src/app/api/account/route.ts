@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireOwner } from '@/server/auth';
 import { deleteUnused, inTurn, readSite, readTree, writeSite, writeTree } from '@/server/storage';
-import { applyChanges } from '@/utils/family';
+import { applyChanges, isUnknown } from '@/utils/family';
 import { filesIn, makesSense, mergeChanges } from '@/utils/permissions';
 
 const refuse = (error: string, status = 409) => NextResponse.json({ error }, { status });
@@ -19,7 +19,7 @@ export async function POST(request: Request) {
     const suggestion = site.suggestions.find(each => each.id === id);
 
     if (action === 'link' && account) {
-      if (typeof person !== 'string' || !Object.hasOwn(people, person) || people[person].kind) return refuse('Choose who this is first.');
+      if (typeof person !== 'string' || !Object.hasOwn(people, person) || people[person].kind || isUnknown(people[person])) return refuse('Choose who this is first.');
       if (site.accounts.some(each => each !== account && each.personId === person)) return refuse('Another account is already connected to that person.');
       account.personId = person;
       await writeSite(site);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { FamilyFile, People, Person } from '../src/types/family';
-import { applyChanges, deletePeople, EMPTY_PERSON, savePerson } from '../src/utils/family';
+import { addBetween, applyChanges, type Between, deletePeople, EMPTY_PERSON, savePerson } from '../src/utils/family';
 import { describeChanges } from '../src/utils/describe';
 import { closeTo, isChanges, makesSense, matchName, mayApply, mergeChanges } from '../src/utils/permissions';
 
@@ -37,6 +37,31 @@ test('adding to close relatives is direct, and to anyone else is not', () => {
   assert.ok(may(savePerson(family, 'new', person([], { partners: ['g'] }), 'mum')), 'a second parent for mum');
   assert.ok(!may({ new: person() }), 'someone connected to nobody');
   assert.ok(!mayApply(family, undefined, { baby: person(['me']) }));
+});
+
+test('siblings and step relatives of close relatives can be added through unnamed parents', () => {
+  const add = (between: Between, added: Partial<Person>) => {
+    const unnamed = addBetween(family, between);
+    return { ...unnamed, ...savePerson(applyChanges(family, unnamed), 'new', person([], { name: 'New', ...added })) };
+  };
+  assert.ok(may(add({ child: 'dad', parent: 'p' }, { parents: ['p'] })), 'sibling');
+  assert.ok(may(add({ child: 'dad', parent: 'p' }, { partners: ['p'] })), 'step-parent');
+  assert.ok(may(add({ child: 'dad', parent: 'p', stepParent: 's' }, { parents: ['s'] })), 'step-sibling');
+  assert.ok(!may(add({ child: 'stranger', parent: 'p' }, { parents: ['p'] })));
+  assert.ok(!may({ p: person(['me']), new: person(['p']) }), 'a named person in between is a distant relative of their own');
+  assert.ok(!may({ p: person([], { name: '?' }), new: person(['p']) }), 'unnamed people who lead nowhere');
+});
+
+test('a new parent also reaches distant brothers and sisters, and nothing else about them', () => {
+  const people = { ...family, wifesBrother: person(['wifesMum']) };
+  const changes = savePerson(people, 'new', person([], { partners: ['wifesMum'] }), 'wife');
+  assert.deepEqual(changes.wifesBrother?.parents, ['wifesMum', 'new']);
+  assert.ok(mayApply(people, 'me', changes), 'the other parent may become the partner of wifesMum');
+  assert.ok(!mayApply(people, 'me', { new: person([], { partners: ['wifesMum'] }) }), 'but nobody else may');
+  const alone = savePerson(people, 'new', person(), 'wife');
+  assert.ok(mayApply(people, 'me', alone));
+  assert.ok(!mayApply(people, 'me', { ...alone, wifesBrother: { ...alone.wifesBrother!, notes: 'x' } }));
+  assert.ok(!mayApply(people, 'me', { new: person(), wifesBrother: alone.wifesBrother! }));
 });
 
 test('saving a close relative who has a distant partner is direct', () => {
@@ -96,6 +121,8 @@ test('names are matched whatever the accents, capitals or maiden name', () => {
   assert.deepEqual(matchName(people, 'Ann Thum'), ['b']);
   assert.deepEqual(matchName(people, 'Ann Mary Berg'), ['b']);
   assert.deepEqual(matchName(people, 'Ann'), []);
+  assert.deepEqual(matchName({ u: person([], { name: '?', birthName: 'Berg' }) }, '?'), []);
+  assert.deepEqual(matchName({ u: person([], { name: '?', birthName: 'Berg' }) }, 'Berg'), []);
 });
 
 test('the owner reads what a change would do', () => {
