@@ -25,6 +25,8 @@ export function lifespan({ born, died }: Person): string {
   return to ? `d. ${to}` : '';
 }
 
+export const initialOf = (person: Person) => [...person.name.trim()][0]?.toUpperCase() ?? '';
+
 export const byBirth = (people: People) => (a: string, b: string) =>
   (Number(year(people[a].born)) || 9999) - (Number(year(people[b].born)) || 9999) || (a < b ? -1 : 1);
 

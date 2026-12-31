@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { People, Person, Tree } from '../src/types/family';
 import { applyChanges, deletePeople, EMPTY_PERSON, partnersOf, relationsOf, savePerson, webAddress, searchPeople, siblingsOf } from '../src/utils/family';
-import { keepCouplesTogether, litLinks, toGraph } from '../src/utils/graph';
+import { keepCouplesTogether, litLinks, placeTogether, RADIUS, toGraph } from '../src/utils/graph';
 
 const sample: Tree = JSON.parse(readFileSync('config/sample-family.json', 'utf8'));
 const person = (part: Partial<Person>): Person => ({ ...EMPTY_PERSON, name: 'x', ...part });
@@ -47,11 +47,12 @@ test('step relatives come from a parent’s partner', () => {
 
 test('partners stand side by side and no lines cross', () => {
   type Layers = Parameters<typeof keepCouplesTogether>[0];
-  interface Spot { id: string; up: Spot[]; down: Spot[]; parents(): Spot[]; children(): Spot[] }
-  const { links } = toGraph(sample.people);
+  interface Spot { id: string; x: number; data: object; up: Spot[]; down: Spot[]; parents(): Spot[]; children(): Spot[] }
+  const { links, unions } = toGraph(sample.people);
   const spots = new Map<string, Spot>();
   const spotOf = (id: string) => {
-    if (!spots.has(id)) spots.set(id, { id, up: [], down: [], parents() { return this.up; }, children() { return this.down; } });
+    if (!spots.has(id)) spots.set(id, {
+      id, x: 0, data: { role: 'node', node: { data: { isPerson: !id.startsWith('u:'), data: unions[id] ?? {} } } }, up: [], down: [], parents() { return this.up; }, children() { return this.down; } });
     return spots.get(id)!;
   };
   links.forEach(([from, to]) => {
@@ -73,6 +74,14 @@ test('partners stand side by side and no lines cross', () => {
     if (spot.up.length !== 2 || !union.startsWith('u:')) continue;
     const layer = layers.find(each => each.includes(spot.up[0]))!;
     assert.equal(Math.abs(layer.indexOf(spot.up[0]) - layer.indexOf(spot.up[1])), 1);
+  }
+
+  placeTogether(layers as unknown as Layers, () => 0);
+  const between = (a: string, b: string) => Math.round(Math.abs(spotOf(a).x - spotOf(b).x));
+  assert.equal(between('father', 'mother'), RADIUS * 2 + 2);
+  assert.ok(between('mothers-father', 'mothers-step-parent') > RADIUS * 2 + 20);
+  for (const layer of layers.filter(each => !each[0].id.startsWith('u:'))) {
+    layer.slice(1).forEach((spot, i) => assert.ok(spot.x - layer[i].x > RADIUS * 2));
   }
 });
 

@@ -77,16 +77,19 @@ export function litLinks(people: People, id: string): (from: string, to: string)
   };
 }
 
+type Spot = Parameters<NonNullable<Options['decross']>>[0][number][number];
+
+/** The others in this generation who share a union with this one: partners, or people who only share children. */
+const matesOf = (spot: Spot) => [...new Set([...spot.children()].flatMap(union => [...union.parents()]))].filter(other => other !== spot);
+
 /**
  * Orders each generation: couples side by side, near their parents and children.
  * The library's own order lets partners drift apart and the lines of two families cross.
  */
 export const keepCouplesTogether: NonNullable<Options['decross']> = layers => {
-  type Spot = (typeof layers)[number][number];
   const place = new Map<Spot, number>();
   const settle = (layer: Spot[]) => layer.forEach((spot, i) => place.set(spot, (i + .5) / layer.length));
   const average = (numbers: number[]) => numbers.reduce((a, b) => a + b, 0) / numbers.length;
-  const matesOf = (spot: Spot) => [...new Set([...spot.children()].flatMap(union => [...union.parents()]))].filter(other => other !== spot);
 
   /** Partners in a row. Someone married twice stands between the two. */
   const rowsOf = (layer: Spot[]) => {
@@ -165,12 +168,72 @@ export const keepCouplesTogether: NonNullable<Options['decross']> = layers => {
   }
 };
 
-export const RADIUS = 26;
-export const PET_RADIUS = 19;
+export const RADIUS = 48;
+export const PET_RADIUS = 24;
 export const radiusOf = (node: TreeNode) => (node.isUnion ? 0 : (node.data as { pet?: boolean }).pet ? PET_RADIUS : RADIUS);
-const BELOW_NAME = 88;
+/** From the middle of a circle to below its name. */
+export const BELOW_NAME = 98;
+const GAP = 44;
 
-/** Partners are joined circle to circle. Children curve down from the middle of that line, clear of the names. */
+/**
+ * Places each generation from left to right. A couple all but touches, which is the least space the library accepts; a step-parent or former partner stands apart, joined by a line.
+ * Everyone else moves as close to their parents and children as the space allows.
+ */
+export const placeTogether: NonNullable<Options['coord']> = layers => {
+  const nodeOf = (spot: Spot) => (spot.data.role === 'node' ? spot.data.node.data as unknown as TreeNode : null);
+  const halfOf = (spot: Spot) => (nodeOf(spot)?.isPerson ? RADIUS : 6);
+  const areCouple = (a: Spot, b: Spot) => [...a.children()].some(union =>
+    [...union.parents()].includes(b) && !(nodeOf(union)?.data as { join?: Join } | undefined)?.join);
+  const apart = (a: Spot, b: Spot) => halfOf(a) + halfOf(b) + (areCouple(a, b) ? 2 : nodeOf(a)?.isPerson && nodeOf(b)?.isPerson ? GAP : 12);
+
+  // Partners move as one block, so whatever pulls on one of them moves both.
+  const rows = layers.map(layer => {
+    const blocks: { spot: Spot; offset: number }[][] = [];
+    layer.forEach((spot, i) => {
+      const last = blocks[blocks.length - 1];
+      const before = layer[i - 1];
+      if (before && matesOf(before).includes(spot)) last.push({ spot, offset: last[last.length - 1].offset + apart(before, spot) });
+      else blocks.push([{ spot, offset: 0 }]);
+    });
+    return blocks;
+  });
+  const x = new Map<Spot, number>();
+
+  const settle = (blocks: (typeof rows)[number]) => {
+    // Nearest places to where each block wants to be, without overlaps: neighbours that collide merge and share the average.
+    const groups: { sum: number; weight: number; blocks: { block: (typeof blocks)[number]; from: number }[] }[] = [];
+    let from = 0;
+    blocks.forEach((block, i) => {
+      if (i) {
+        const before = blocks[i - 1][blocks[i - 1].length - 1];
+        from += before.offset + apart(before.spot, block[0].spot);
+      }
+      const pulls = block.flatMap(({ spot, offset }) => [...spot.parents(), ...spot.children()].flatMap(other => (x.has(other) ? [x.get(other)! - offset] : [])));
+      const weight = pulls.length || .1;
+      const wanted = pulls.length ? pulls.reduce((a, b) => a + b) / pulls.length : x.get(block[0].spot) ?? from;
+      let group = { sum: (wanted - from) * weight, weight, blocks: [{ block, from }] };
+      while (groups.length && groups[groups.length - 1].sum / groups[groups.length - 1].weight > group.sum / group.weight) {
+        const left = groups.pop()!;
+        group = { sum: left.sum + group.sum, weight: left.weight + group.weight, blocks: [...left.blocks, ...group.blocks] };
+      }
+      groups.push(group);
+    });
+    for (const { sum, weight, blocks: merged } of groups) {
+      for (const { block, from: start } of merged) block.forEach(({ spot, offset }) => x.set(spot, sum / weight + start + offset));
+    }
+  };
+  for (let pass = 0; pass < 40; pass++) {
+    rows.forEach(settle);
+    [...rows].reverse().forEach(settle);
+  }
+
+  const spots = layers.flat();
+  const left = Math.min(...spots.map(spot => x.get(spot)! - halfOf(spot)));
+  spots.forEach(spot => { spot.x = x.get(spot)! - left; });
+  return Math.max(...spots.map(spot => spot.x + halfOf(spot)));
+};
+
+/** Children curve down from between their parents, clear of the names. */
 export function familyLine({ source, target }: Parameters<NonNullable<Options['linkPathFunction']>>[0]): string {
   const path = (x0: number, y0: number, straight: number, x1: number, y1: number) => {
     const y = y0 + straight;
@@ -183,7 +246,7 @@ export function familyLine({ source, target }: Parameters<NonNullable<Options['l
     const xs = parents.map(parent => parent.x);
     const y = Math.max(...parents.map(parent => parent.y));
     const alone = parents.length === 1;
-    return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: alone ? y + BELOW_NAME : y, drop: alone ? 0 : BELOW_NAME };
+    return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: alone ? y + BELOW_NAME + 14 : y, drop: alone ? 0 : BELOW_NAME };
   };
   // While people grow or fold away, the library passes bare points instead of people.
   const [from, to] = [source as TreeNode, target as TreeNode];

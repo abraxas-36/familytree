@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import type { People, Person, WebLink } from '@/types/family';
-import { descendantsOf, lifespan } from '@/utils/family';
+import { descendantsOf, initialOf, lifespan } from '@/utils/family';
 import { PAW } from './TreeCanvas';
 
 /** What the form was opened for. personId is missing for someone new. */
@@ -21,13 +21,13 @@ interface Props {
   onCancel: () => void;
 }
 
-/** Someone as they are drawn on the tree: a photo, a paw or an empty circle. */
+/** Someone as they are drawn on the tree: a photo, a paw or an initial. */
 function Ring({ person, fileUrl }: { person: Person; fileUrl: Props['fileUrl'] }) {
   return (
-    <span className="node">
+    <span className={`node ${person.kind ?? ''}`}>
       {/* eslint-disable-next-line @next/next/no-img-element -- private files, already scaled down on upload */}
       {person.portrait ? <img src={fileUrl(person.portrait)} alt="" />
-        : person.kind && <svg viewBox="-20 -20 40 40" aria-hidden="true">{PAW.map(([cx, cy, rx, ry]) => <ellipse key={cx} {...{ cx, cy, rx, ry }} />)}</svg>}
+        : !person.kind ? initialOf(person) : <svg viewBox="-20 -20 40 40" aria-hidden="true">{PAW.map(([cx, cy, rx, ry]) => <ellipse key={cx} {...{ cx, cy, rx, ry }} />)}</svg>}
     </span>
   );
 }
