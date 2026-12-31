@@ -268,28 +268,42 @@ export const placeTogether: NonNullable<Options['coord']> = layers => {
 
 export const BELOW_NAME = 116;
 
-/** Partners are joined circle to circle. Children curve down from the middle of that line, or from a single parent's circle, behind the name. */
+/** How far below a couple their two lines have become one. */
+const MERGE = 60;
+/** How far sideways a line takes to turn. */
+const TURN = 64;
+
+/** Partners' lines curve down into one, which leads to their children. A couple without children, on a straight line, has no turn. */
 export function familyLine({ source, target }: Parameters<NonNullable<Options['linkPathFunction']>>[0]): string {
+  /** Down, across at a slight slope and down again, with wide turns between. The slope keeps lines of different couples apart. */
   const path = (x0: number, y0: number, straight: number, x1: number, y1: number) => {
     const y = y0 + straight;
-    const bend = (y + y1) / 2;
-    return `M ${x0} ${y0} L ${x0} ${y} C ${x0} ${bend}, ${x1} ${bend}, ${x1} ${y1}`;
+    const part = Math.min(.5, TURN / Math.abs(x1 - x0));
+    // A line that hardly moves sideways turns earlier, or it would show a kink.
+    const turn = (y1 - y) * (.25 + .15 * Math.min(1, Math.abs(x1 - x0) / TURN / 2));
+    const [turn0, turn1] = [y + turn, y1 - turn];
+    const across = (at: number) => `${x0 + (x1 - x0) * at} ${turn0 + (turn1 - turn0) * at}`;
+    return `M ${x0} ${y0} L ${x0} ${y} Q ${x0} ${turn0}, ${across(part)} L ${across(1 - part)} Q ${x1} ${turn1}, ${x1} ${y1}`;
   };
+  /** Where the line to the children starts. A single parent's starts at their circle and runs behind the name. */
   const middle = (union: TreeNode) => {
     const parents = union.visibleParents as TreeNode[];
-    if (!parents.length) return { x: union.x, y: union.y, drop: 0 };
+    if (!parents.length) return { x: union.x, y: union.y, merge: 0, drop: 0 };
     const xs = parents.map(parent => parent.x);
-    return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: Math.max(...parents.map(parent => parent.y)), drop: BELOW_NAME };
+    const merge = parents.length > 1 && union.visibleChildren.length ? MERGE : 0;
+    return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: Math.max(...parents.map(parent => parent.y)), merge, drop: BELOW_NAME - merge };
   };
   // While people grow or fold away, the library passes bare points instead of people.
   const [from, to] = [source as TreeNode, target as TreeNode];
   if (to.isUnion) {
-    const { x, y, drop } = middle(to);
-    return path(from.x, drop ? from.y : y, 0, x, y);
+    const { x, y, merge, drop } = middle(to);
+    if (!drop) return path(from.x, y, 0, x, y);
+    const turn = x - Math.sign(x - from.x) * MERGE;
+    return `M ${from.x} ${from.y} L ${turn} ${y} C ${(turn + x) / 2} ${y}, ${x} ${y + merge / 2}, ${x} ${y + merge}`;
   }
   if (from.isUnion) {
-    const { x, y, drop } = middle(from);
-    return path(x, y, drop, to.x, to.y - radiusOf(to));
+    const { x, y, merge, drop } = middle(from);
+    return path(x, y + merge, drop, to.x, to.y - radiusOf(to));
   }
   return path(from.x, from.y, 0, to.x, to.y);
 }
