@@ -17,6 +17,21 @@ export function webAddress(text: string): URL | null {
 
 export const year = (date: string) => date.match(/\d{4}/)?.[0] ?? '';
 
+/** 5/12/1932 and 05121932 become 05-12-1932. Anything else is left as it is. */
+export function tidyDate(date: string): string {
+  const [, month, , day, year] = date.trim().match(/^(\d\d?)([-/. ]?)(\d\d?)\2(\d{4})$/) ?? [];
+  const tidy = year ? `${month.padStart(2, '0')}-${day.padStart(2, '0')}-${year}` : '';
+  return isoDate(tidy) ? tidy : date.trim();
+}
+
+/** MM-DD-YYYY as YYYY-MM-DD, or '' when it is not a day that exists. */
+export function isoDate(date: string): string {
+  const [, month, day, year] = date.match(/^(\d\d)-(\d\d)-(\d{4})$/) ?? [];
+  const iso = `${year}-${month}-${day}`;
+  const time = new Date(`${iso}T00:00Z`);
+  return !isNaN(+time) && time.toISOString().startsWith(iso) ? iso : '';
+}
+
 export function lifespan({ born, died }: Person): string {
   const from = year(born);
   const to = year(died);
