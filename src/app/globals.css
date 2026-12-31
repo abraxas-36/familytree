@@ -22,6 +22,8 @@ button, .button {
   min-height: 40px; padding: 0 16px; cursor: pointer; text-decoration: none; color: inherit;
   background: none; border: 1px solid currentColor;
 }
+button, .button { transition: background-color .2s, color .2s, opacity .2s, scale .15s; }
+:is(button, .button):active:enabled { scale: .96; }
 button:hover, .button:hover { background: rgb(128 128 128 / .18); }
 button:disabled { opacity: .5; cursor: default; }
 .primary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
@@ -68,7 +70,7 @@ main h1 { position: absolute; z-index: 5; top: 20px; left: 24px; pointer-events:
 .svg-container [data-person]:is(:hover, :focus-visible) > circle { stroke-width: 6px; }
 .svg-container image { filter: grayscale(1) contrast(1.08); pointer-events: none; transition: opacity .3s; }
 .svg-container :is(.initials, .paw, tspan) { transition: fill .3s; }
-.svg-container text { text-anchor: middle; font-size: 14px; fill: var(--soft); paint-order: stroke; stroke: var(--paper); stroke-width: 7px; stroke-linejoin: round; }
+.svg-container text { text-anchor: middle; font-size: 14px; fill: var(--soft); paint-order: stroke; stroke: var(--paper); stroke-width: 7px; stroke-linejoin: round; transition: stroke .25s; }
 .svg-container .initials { font-size: 34px; font-weight: 500; fill: var(--ink); stroke: none; pointer-events: none; }
 .svg-container .extendable + .initials { fill: var(--paper); }
 .svg-container .name { font-size: 18px; font-weight: 600; fill: var(--ink); }
@@ -80,17 +82,17 @@ main h1 { position: absolute; z-index: 5; top: 20px; left: 24px; pointer-events:
 .svg-container [data-state=faded] > text tspan { fill: var(--faint); }
 .svg-container [data-state=lit] > text tspan { fill: var(--ink); }
 .svg-container [data-state=open] > circle { fill: var(--ink); stroke-width: 6px; }
-.svg-container [data-state=open] > .node-label { stroke: none; }
+.svg-container [data-state=open] > .node-label { stroke: var(--ink); }
 .svg-container [data-state=open] > text tspan { fill: var(--paper); }
 .svg-container [data-state=faded] > .initials { fill: var(--faint); }
 .svg-container [data-state=open] > .initials { fill: var(--paper); }
-.name-bar { fill: var(--paper); }
+.name-bar { fill: var(--paper); transition: fill .25s; }
 [data-state=open] > .name-bar { fill: var(--ink); }
 .svg-container [data-state=hidden], .tooltip { display: none; }
 
 /* Someone new: appears when the line that sprouts towards them arrives */
-[data-new] > :not(.pet, .leash) { animation: arrive .5s cubic-bezier(.3, 1.5, .5, 1) var(--at) backwards; }
-.leash[data-new] { animation: arrive .3s ease-out calc(var(--at) - .25s) backwards; }
+[data-new] > :not(.pet, .leash) { animation: arrive .4s cubic-bezier(.2, .8, .2, 1) var(--at) backwards; }
+.leash[data-new] { animation: arrive .25s ease-out calc(var(--at) - .15s) backwards; }
 @keyframes arrive { from { scale: 0; } }
 
 /* Someone who was removed, on their way out of the window */
@@ -267,6 +269,17 @@ dialog form { display: grid; grid-template-columns: 2fr 1fr auto; gap: 0 12px; a
 .message { position: fixed; z-index: 20; bottom: 72px; left: 50%; translate: -50%; width: max-content; max-width: calc(100vw - 32px); padding: 12px 20px; background: #000; color: #fff; border: 1px solid #fff; }
 
 .handle { display: none; }
+
+/* What opens comes in gently, and a section unrolls where the browser can do that */
+@keyframes appear { from { opacity: var(--from, 0); } }
+aside > * { --from: .4; }
+aside > *, .toolbar, .results, .message, dialog[open], dialog[open]::backdrop { animation: appear .25s ease-out; }
+aside.leaving { position: fixed; z-index: 10; right: 0; bottom: 0; height: 100dvh; }
+aside.leaving > * { animation: none; }
+:root { interpolate-size: allow-keywords; }
+details::details-content { height: 0; overflow: clip; opacity: 0; transition: height .3s cubic-bezier(.2, .8, .2, 1), opacity .3s, content-visibility .3s allow-discrete; }
+details[open]::details-content { height: auto; opacity: 1; }
+
 /* A finger leaves whatever it touched last hovered */
 @media (hover: none) {
   button:not(.primary):hover, .button:hover { background: none; }
@@ -286,6 +299,7 @@ dialog form { display: grid; grid-template-columns: 2fr 1fr auto; gap: 0 12px; a
   .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
   aside { width: auto; height: 64dvh; padding: 8px 20px 40px; transition: height .3s cubic-bezier(.2, .8, .2, 1); }
   aside[data-tall=true] { height: 92dvh; }
+  aside.leaving { left: 0; height: 64dvh; }
   .handle { position: sticky; z-index: 3; top: 0; display: grid; width: 100%; min-height: 32px; margin-bottom: -32px; padding: 0; border: 0; touch-action: none; }
   aside:not(:has(.cover)) .handle { background: var(--paper); }
   .handle::before { content: ''; width: 40px; height: 5px; border-radius: 3px; background: #fff; box-shadow: 0 0 0 1px #000; }
@@ -301,7 +315,7 @@ dialog form { display: grid; grid-template-columns: 2fr 1fr auto; gap: 0 12px; a
   .sample-note { left: 20px; right: 20px; bottom: 60px; }
   .sample-note .link { flex: none; }
   .app:has(aside) .tree { --strip: 0px; }
-  .app:has(aside) :is(h1, .toolbar, .name-tabs, .sample-note, .zoom [data-zoom]) { display: none; }
+  .app:has(aside:not(.leaving)) :is(h1, .toolbar, .name-tabs, .sample-note, .zoom [data-zoom]) { display: none; }
   .details { padding: 32px 24px 0; }
   .no-photo { margin-bottom: 8px; }
   .no-photo .node { width: 96px; height: 96px; font-size: 34px; }
@@ -325,6 +339,6 @@ dialog form { display: grid; grid-template-columns: 2fr 1fr auto; gap: 0 12px; a
   .cover { height: calc(100% - 150px); }
   :is(.person-form, .details) > .actions { padding: 10px 0; }
   .person-form h2, .place { margin-bottom: 20px; }
-  .app:has(aside) :is(.toolbar, .name-tabs, .zoom [data-zoom]) { display: none; }
+  .app:has(aside:not(.leaving)) :is(.toolbar, .name-tabs, .zoom [data-zoom]) { display: none; }
 }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { *, ::backdrop, ::details-content { transition: none !important; animation: none !important; } }

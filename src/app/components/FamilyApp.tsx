@@ -101,11 +101,28 @@ export default function FamilyApp({ store }: { store: Store }) {
 
   const isOpen = !!draft || !!(selected && tree?.people[selected]);
   if (tall && !isOpen) setTall(false);
+  const panel = useRef<HTMLElement | null>(null);
+  const scrolled = useRef(0);
   useLayoutEffect(() => {
-    if (isOpen && matchMedia(`${PHONE} and (prefers-reduced-motion: no-preference)`).matches) {
-      app.current?.querySelector('aside')?.animate({ transform: ['translateY(100%)', 'none'] }, { duration: 350, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+    const leaving = panel.current;
+    panel.current = app.current?.querySelector('aside') ?? null;
+    const moves = panel.current ?? leaving;
+    if (!moves || !!panel.current === !!leaving || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const isSheet = matchMedia(PHONE).matches;
+    const timing = { duration: 350, easing: 'cubic-bezier(.2, .8, .2, 1)' };
+    const away = isSheet ? 'translateY(100%)' : 'translateX(100%)';
+    // The panel that was closed comes back for as long as it takes to slide out.
+    if (leaving) {
+      leaving.inert = true;
+      leaving.classList.add('leaving');
+      app.current!.append(leaving);
+      leaving.scrollTop = scrolled.current;
     }
-  }, [isOpen]);
+    moves.animate({ transform: leaving ? ['none', away] : [away, 'none'] }, timing).onfinish = () => leaving?.remove();
+    // The buttons follow the edge of the panel.
+    const shift = `translateX(${leaving ? -moves.offsetWidth : moves.offsetWidth}px)`;
+    if (!isSheet) app.current!.querySelectorAll('.toolbar, .zoom').forEach(each => each.animate({ transform: [shift, 'none'] }, timing));
+  });
 
   if (!tree) return <main className="centred"><p>{message || t('Loading the family…')}</p></main>;
 
@@ -279,7 +296,7 @@ export default function FamilyApp({ store }: { store: Store }) {
         )}
       </main>
       {(draft || current) && (
-        <aside key={draft ? `form ${draft.heading}${draft.of}` : current} className={draft ? '' : 'profile'} data-tall={tall} aria-label={t('Person details')}>
+        <aside key={draft ? `form ${draft.heading}${draft.of}` : current} className={draft ? '' : 'profile'} data-tall={tall} aria-label={t('Person details')} onScroll={event => { scrolled.current = event.currentTarget.scrollTop; }}>
           {!draft && <SheetHandle tall={tall} onTall={setTall} onClose={() => select(null)} />}
           {draft
             ? <PersonForm people={people} draft={draft} fileUrl={fileUrl} onDirty={rememberDraft} onSave={saveDraft} onCancel={closeForm} />
