@@ -88,6 +88,10 @@ main h1 { position: absolute; z-index: 5; top: 20px; left: 24px; pointer-events:
 [data-state=open] > .name-bar { fill: var(--ink); }
 .svg-container [data-state=hidden], .tooltip { display: none; }
 
+/* Someone who was removed, on their way out of the window */
+.tree > .thrown { position: fixed; z-index: 4; width: 1px; height: 1px; pointer-events: none; }
+.thrown svg { overflow: visible; }
+
 /* Hovering: everyone dims, and the direct bloodline lights up as one line flows outward from that person. --at is when it arrives */
 .svg-container[data-tracing] svg > g > * { --ink: #d2d2d2; --soft: #d2d2d2; --faint: #d2d2d2; --dim: #d2d2d2; }
 .svg-container svg > g > [data-blood] { --ink: #000; --soft: #6b6b6b; --hair: #000; --faint: #000; }

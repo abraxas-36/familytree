@@ -11,6 +11,8 @@ import { useLanguage } from './LanguageSwitch';
 
 interface Props {
   people: People;
+  /** Also those a filter hides, to tell them from people who were removed. */
+  everyone: People;
   selected: string | null;
   fileUrl: (id: string) => string;
   onSelect: (id: string | null) => void;
@@ -58,6 +60,38 @@ function load(tree: FamilyTree, people: People, selected: string | null) {
   const origin = (nodesOf(tree).find(node => node.data.id === known) ?? tree.root) as TreeNode;
   Object.assign(origin, before.get(origin.data.id) ?? { x: 0, y: 0 });
   tree.render(origin);
+}
+
+/** Cuts the lines of people who were removed and throws them out of the side they are nearest to. */
+function throwOut(tree: FamilyTree, removed: string[], middle: number) {
+  const { container } = tree.renderer;
+  const isGone = (id: string) => id.replace(/^u:/, '').split('+').some(each => removed.includes(each));
+  for (const id of removed) {
+    const person = container.querySelector(`[data-person="${CSS.escape(id)}"]`);
+    if (!person || matchMedia('(prefers-reduced-motion: reduce)').matches) continue;
+    const { a: scale, e: x, f: y } = person.querySelector('circle')!.getScreenCTM()!;
+    const thrown = document.createElement('div');
+    thrown.className = 'svg-container thrown';
+    Object.assign(thrown.style, { left: `${x}px`, top: `${y}px` });
+    const svg = svgElement('svg', {});
+    const drawn = svgElement('g', { transform: `scale(${scale})`, 'data-state': (person as SVGElement).dataset.state ?? '' });
+    drawn.append(...[...person.children].filter(part => !part.matches('.pet, .leash')).map(part => part.cloneNode(true)));
+    svg.append(drawn);
+    thrown.append(svg);
+    // Beside the drawing, which the library keeps to itself.
+    container.parentElement!.append(thrown);
+    const side = x < middle ? -1 : 1;
+    const way = (side < 0 ? x : innerWidth - x) + 200 * scale;
+    thrown.animate([
+      { transform: 'none', easing: 'ease-out' },
+      { transform: `translateX(${-side * 24}px) rotate(${-side * 8}deg)`, offset: .25, easing: 'cubic-bezier(.5, 0, .9, .6)' },
+      { transform: `translateX(${side * way}px) rotate(${side * 60}deg)` },
+    ], 700).onfinish = () => thrown.remove();
+  }
+  for (const element of elementsOf(tree)) {
+    const { source, target, data } = drawnAs(element);
+    if (source && target ? isGone(source.data.id) || isGone(target.data.id) : isGone(data.id)) element.remove();
+  }
 }
 
 function unfoldAll(tree: FamilyTree) {
@@ -196,13 +230,15 @@ function trace(tree: FamilyTree, people: People, id: string | null) {
   }
 }
 
-export default function TreeCanvas({ people, selected, fileUrl, onSelect }: Props) {
+export default function TreeCanvas({ people, everyone, selected, fileUrl, onSelect }: Props) {
   const language = useLanguage();
   const box = useRef<HTMLDivElement>(null);
   const [tree, setTree] = useState<FamilyTree | null>(null);
   const [fold, setFold] = useState<Text | ''>('');
   const loaded = useRef<People | null>(null);
   const open = useRef(selected);
+  /** The width the tree had until now. Removing someone closes the panel, which widens it. */
+  const width = useRef(0);
 
   // The library needs a browser, so it cannot load while the server prepares the page.
   useEffect(() => {
@@ -267,9 +303,13 @@ export default function TreeCanvas({ people, selected, fileUrl, onSelect }: Prop
 
   useEffect(() => {
     if (!tree) return;
-    if (loaded.current !== people) load(tree, people, selected);
+    if (loaded.current !== people) {
+      throwOut(tree, Object.keys(loaded.current ?? {}).filter(id => !everyone[id]), width.current / 2);
+      load(tree, people, selected);
+    }
     loaded.current = people;
     open.current = selected;
+    width.current = box.current!.clientWidth;
     const node = nodeOf(selected);
     if (node && !node.data.visible) {
       unfoldAll(tree);
@@ -282,7 +322,7 @@ export default function TreeCanvas({ people, selected, fileUrl, onSelect }: Prop
       const near = nodesOf(tree).filter(other => other === node || (other.data.visible && relations.has(other.data.id)));
       frame(near, node, Math.max(.6, viewOf(tree).svg.node().__zoom.k), .5);
     } else fit(.6);
-  }, [tree, people, selected, fileUrl, nodeOf, showFold, frame, fit]);
+  }, [tree, people, everyone, selected, fileUrl, nodeOf, showFold, frame, fit]);
 
   // Names stay where they are when only the language changes.
   useEffect(() => {

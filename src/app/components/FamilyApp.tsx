@@ -238,7 +238,7 @@ export default function FamilyApp({ store }: { store: Store }) {
             <p>{t('Add one person, then grow the tree from them: parents, partners, children and siblings.')}</p>
             {canEdit && <button className="primary" onClick={() => openForm('Add the first person', {})}>{t('Add the first person')}</button>}
           </div>
-        ) : <TreeCanvas people={shown} selected={current} fileUrl={fileUrl} onSelect={select} />}
+        ) : <TreeCanvas people={shown} everyone={people} selected={current} fileUrl={fileUrl} onSelect={select} />}
         {canEdit && samples.length > 0 && (
           <div className="sample-note">
             {t('Placeholder relatives. Open one to rename or remove them.')}
