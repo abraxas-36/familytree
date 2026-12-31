@@ -1,8 +1,9 @@
-import type { ChangeEvent } from 'react';
-import type { FamilyFile, FileKind, People } from '@/types/family';
+import { type ChangeEvent, type FormEvent, useEffect, useState } from 'react';
+import type { FamilyFile, FileKind, People, Person } from '@/types/family';
 import { lifespan, parentsOf, relationsOf, webAddress } from '@/utils/family';
 import { acceptFor, isImage } from '@/utils/files';
 import ConfirmButton from './ConfirmButton';
+import NameFields, { tidyName } from './NameFields';
 import Ring from './Ring';
 
 export type Relative = 'parent' | 'partner' | 'child' | 'sibling' | 'step-parent' | 'step-sibling' | 'pet';
@@ -21,6 +22,9 @@ interface Props {
   onSelect: (id: string | null) => void;
   onEdit: () => void;
   onAddLink: () => void;
+  onDirty: (dirty: boolean) => void;
+  /** Resolves to whether the name was saved. */
+  onRename: (name: Partial<Person>) => Promise<boolean>;
   onRemove: () => void;
   onAddRelative: (relative: Relative) => void;
   onUpload: (kind: FileKind, files: File[]) => void;
@@ -30,8 +34,28 @@ interface Props {
 
 const formatSize = (bytes: number) => (bytes > 1e6 ? `${(bytes / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1e3))} KB`);
 
-export default function PersonPanel({ people, id, canEdit, fileUrl, onSelect, onEdit, onAddLink, onRemove, onAddRelative, onUpload, onOpenFile, onDeleteFile }: Props) {
+/** The name, changed where it stands. */
+function NameEditor({ person, onDirty, onRename, onDone }: Pick<Props, 'onDirty' | 'onRename'> & { person: Person; onDone: () => void }) {
+  const [draft, setDraft] = useState(person);
+  useEffect(() => () => onDirty(false), [onDirty]);
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (await onRename(tidyName(draft))) onDone();
+  };
+  return (
+    <form id="name-editor" onSubmit={submit} onKeyDown={event => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      onDone();
+    }}>
+      <NameFields person={draft} onChange={part => { onDirty(true); setDraft({ ...draft, ...part }); }} />
+    </form>
+  );
+}
+
+export default function PersonPanel({ people, id, canEdit, fileUrl, onSelect, onEdit, onAddLink, onDirty, onRename, onRemove, onAddRelative, onUpload, onOpenFile, onDeleteFile }: Props) {
   const person = people[id];
+  const [renaming, setRenaming] = useState(false);
   const count = person.files.length;
   const parents = parentsOf(people, id);
   const relations = [...relationsOf(people, id)];
@@ -69,7 +93,16 @@ export default function PersonPanel({ people, id, canEdit, fileUrl, onSelect, on
             {canEdit && <><span className="link">Add a photo</span><input className="hidden" type="file" accept={acceptFor('photo')} onChange={choose('photo')} /></>}
           </label>
         )}
-        <h2>{person.name}</h2>
+        {renaming ? <NameEditor person={person} onDirty={onDirty} onRename={onRename} onDone={() => setRenaming(false)} /> : (
+          <h2>
+            {canEdit ? (
+              <button title="Change the name" onClick={() => setRenaming(true)}>
+                {person.name}
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 17l1-4L14 3l3 3L7 16z" /></svg>
+              </button>
+            ) : person.name}
+          </h2>
+        )}
         <p className="life">{[isPet && 'Pet', lifespan(person)].filter(Boolean).join(', ')}</p>
         {person.notes && <p className="story">{person.notes}</p>}
         <dl>
@@ -149,8 +182,17 @@ export default function PersonPanel({ people, id, canEdit, fileUrl, onSelect, on
             question={count ? `Remove for good, with ${count} file${count > 1 ? 's' : ''}?` : 'Remove for good?'} />
         )}
         <div className="actions">
-          {canEdit && <button className="primary" onClick={onEdit}>Edit details</button>}
-          <button className="link" onClick={() => onSelect(null)}>Close</button>
+          {renaming ? (
+            <>
+              <button key="save" className="primary" form="name-editor">Save name</button>
+              <button key="cancel" className="link" onClick={() => setRenaming(false)}>Cancel</button>
+            </>
+          ) : (
+            <>
+              {canEdit && <button key="edit" className="primary" onClick={onEdit}>Edit details</button>}
+              <button key="close" className="link" onClick={() => onSelect(null)}>Close</button>
+            </>
+          )}
         </div>
       </div>
     </>

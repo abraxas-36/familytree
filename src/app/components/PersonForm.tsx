@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import type { People, Person, WebLink } from '@/types/family';
-import { descendantsOf, firstNameOf, isoDate, lastNameOf, lifespan, tidyDate } from '@/utils/family';
+import { descendantsOf, isoDate, lifespan, tidyDate } from '@/utils/family';
+import NameFields, { tidyName } from './NameFields';
 import Ring from './Ring';
 
 /** What the form was opened for. personId is missing for someone new. */
@@ -21,7 +22,6 @@ interface Props {
   onCancel: () => void;
 }
 
-const fullName = (first: string, last: string) => (last ? `${first} ${last}` : first);
 const label = (person: Person) => [person.name, lifespan(person)].filter(Boolean).join(', ');
 
 export default function PersonForm({ people, draft, fileUrl, onDirty, onSave, onCancel }: Props) {
@@ -59,8 +59,7 @@ export default function PersonForm({ people, draft, fileUrl, onDirty, onSave, on
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setSaving(true);
-    const last = lastNameOf(person).trim();
-    await onSave({ ...person, born: tidyDate(person.born), died: tidyDate(person.died), name: isPet ? person.name.trim() : fullName(firstNameOf(person).trim(), last), ...(!isPet && { lastName: last }) });
+    await onSave({ ...person, born: tidyDate(person.born), died: tidyDate(person.died), ...tidyName(person) });
     setSaving(false);
   };
 
@@ -114,13 +113,7 @@ export default function PersonForm({ people, draft, fileUrl, onDirty, onSave, on
           {beside && relative(beside)}
           <Ring person={person} fileUrl={fileUrl} />
         </div>
-        <div className="names">
-          <input className="name-field" aria-label={isPet ? 'Name' : 'First name'} placeholder={isPet ? 'Name' : 'First name'}
-            value={isPet ? person.name : firstNameOf(person)} maxLength={100} autoComplete="off" required pattern=".*\S.*" autoFocus
-            onChange={event => change(isPet ? { name: event.target.value } : { name: fullName(event.target.value, lastNameOf(person)), lastName: lastNameOf(person) })} />
-          {!isPet && <input className="name-field" aria-label="Last name" placeholder="Last name" value={lastNameOf(person)} maxLength={100} autoComplete="off"
-            onChange={event => change({ name: fullName(firstNameOf(person), event.target.value), lastName: event.target.value })} />}
-        </div>
+        <NameFields person={person} onChange={change} />
         {draft.childId && people[draft.childId] && <><i />{relative(draft.childId)}</>}
       </div>
       {date('born', 'Born')}
