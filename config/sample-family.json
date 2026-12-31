@@ -1,0 +1,203 @@
+{
+  "people": {
+    "fathers-father": {
+      "name": "Father’s father",
+      "birthName": "",
+      "born": "",
+      "died": "",
+      "birthplace": "",
+      "notes": "",
+      "parents": [],
+      "partners": [
+        "fathers-mother"
+      ],
+      "former": [],
+      "files": [],
+      "sample": true
+    },
+    "fathers-mother": {
+      "name": "Father’s mother",
+      "birthName": "",
+      "born": "",
+      "died": "",
+      "birthplace": "",
+      "notes": "",
+      "parents": [],
+      "partners": [],
+      "former": [],
+      "files": [],
+      "sample": true
+    },
+    "mothers-father": {
+      "name": "Mother’s father",
+      "birthName": "",
+      "born": "",
+      "died": "",
+      "birthplace": "",
+      "notes": "",
+      "parents": [],
+      "partners": [
+        "mothers-mother"
+      ],
+      "former": [],
+      "files": [],
+      "sample": true
+    },
+    "mothers-mother": {
+      "name": "Mother’s mother",
+      "birthName": "",
+      "born": "",
+      "died": "",
+      "birthplace": "",
+      "notes": "",
+      "parents": [],
+      "partners": [],
+      "former": [],
+      "files": [],
+      "sample": true
+    },
+    "father": {
+      "name": "Father",
+      "birthName": "",
+      "born": "",
+      "died": "",
+      "birthplace": "",
+      "notes": "",
+      "parents": [
+        "fathers-father",
+        "fathers-mother"
+      ],
+      "partners": [
+        "mother"
+      ],
+      "former": [],
+      "files": [],
+      "sample": true
+    },
+    "mother": {
+      "name": "Mother",
+      "birthName": "",
+      "born": "",
+      "died": "",
+      "birthplace": "",
+      "notes": "",
+      "parents": [
+        "mothers-father",
+        "mothers-mother"
+      ],
+      "partners": [],
+      "former": [],
+      "files": [],
+      "sample": true
+    },
+    "uncle": {
+      "name": "Uncle",
+      "birthName": "",
+      "born": "",
+      "died": "",
+      "birthplace": "",
+      "notes": "",
+      "parents": [
+        "fathers-father",
+        "fathers-mother"
+      ],
+      "partners": [
+        "uncles-wife"
+      ],
+      "former": [],
+      "files": [],
+      "sample": true
+    },
+    "uncles-wife": {
+      "name": "Uncle’s wife",
+      "birthName": "",
+      "born": "",
+      "died": "",
+      "birthplace": "",
+      "notes": "",
+      "parents": [],
+      "partners": [],
+      "former": [],
+      "files": [],
+      "sample": true
+    },
+    "aunt": {
+      "name": "Aunt",
+      "birthName": "",
+      "born": "",
+      "died": "",
+      "birthplace": "",
+      "notes": "",
+      "parents": [
+        "mothers-father",
+        "mothers-mother"
+      ],
+      "partners": [],
+      "former": [],
+      "files": [],
+      "sample": true
+    },
+    "you": {
+      "name": "You",
+      "birthName": "",
+      "born": "",
+      "died": "",
+      "birthplace": "",
+      "notes": "",
+      "parents": [
+        "father",
+        "mother"
+      ],
+      "partners": [],
+      "former": [],
+      "files": [],
+      "sample": true
+    },
+    "cousin": {
+      "name": "Cousin",
+      "birthName": "",
+      "born": "",
+      "died": "",
+      "birthplace": "",
+      "notes": "",
+      "parents": [
+        "uncle",
+        "uncles-wife"
+      ],
+      "partners": [],
+      "former": [],
+      "files": [],
+      "sample": true
+    },
+    "mothers-step-parent": {
+      "name": "Mother’s step-parent",
+      "birthName": "",
+      "born": "",
+      "died": "",
+      "birthplace": "",
+      "notes": "",
+      "parents": [],
+      "partners": [
+        "mothers-father"
+      ],
+      "former": [],
+      "files": [],
+      "sample": true
+    },
+    "mothers-step-sibling": {
+      "name": "Mother’s step-sibling",
+      "birthName": "",
+      "born": "",
+      "died": "",
+      "birthplace": "",
+      "notes": "",
+      "parents": [
+        "mothers-step-parent"
+      ],
+      "partners": [],
+      "former": [],
+      "files": [],
+      "sample": true
+    }
+  }
+}
