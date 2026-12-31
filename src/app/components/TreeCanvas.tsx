@@ -1,9 +1,9 @@
 import type { FamilyTree } from '@benportner/js_family_tree';
-import { KeyboardEvent, MouseEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { KeyboardEvent, MouseEvent, PointerEvent, useCallback, useEffect, useRef, useState } from 'react';
 import type { People } from '@/types/family';
-import { homePetsOf, initialsOf, kinOf, lifespan, ownerOf, relationsOf } from '@/utils/family';
+import { bloodlineOf, homePetsOf, initialsOf, kinOf, lifespan, ownerOf, relationsOf } from '@/utils/family';
 import {
-  BELOW_NAME, edgesOf, familyLine, JOIN, type Join, keepCouplesTogether, litLinks, PET_RADIUS, petPlace, petSideOf, placeTogether, RADIUS, radiusOf, toGraph,
+  BELOW_NAME, bloodLinks, edgesOf, familyLine, JOIN, type Join, keepCouplesTogether, litLinks, PET_RADIUS, petPlace, petSideOf, placeTogether, RADIUS, radiusOf, toGraph,
   type TreeNode,
 } from '@/utils/graph';
 
@@ -28,6 +28,7 @@ export const PAW = [[0, 4.5, 5.8, 4.8], [-7.6, -1.3, 2.2, 2.9], [-2.9, -5.8, 2.2
 const NOTHING = { start: '', persons: {}, unions: {}, links: [] };
 const drawnAs = (element: Element) => (element as Element & { __data__: Drawn }).__data__;
 const personAt = (target: EventTarget) => (target as Element).closest<SVGGElement>('[data-person]')?.dataset.person ?? null;
+const elementsOf = (tree: FamilyTree) => tree.renderer.container.querySelectorAll<SVGElement>('svg > g > *');
 const nodesOf = (tree: FamilyTree) => tree.nodes as TreeNode[];
 const viewOf = (tree: FamilyTree) => tree.renderer as unknown as View;
 
@@ -37,6 +38,9 @@ function svgElement(name: string, attributes: Record<string, string | number>, t
   element.textContent = text;
   return element;
 }
+
+/** Puts a line on top of the other lines, which would cover the part they share. */
+const raise = (line: Element) => line.parentElement!.querySelector(':scope > g')?.before(line);
 
 /** Gives a new family to the library. It animates people who stay, and grows new ones out of someone they know. */
 function load(tree: FamilyTree, people: People, selected: string | null) {
@@ -106,11 +110,12 @@ function dress(tree: FamilyTree, people: People, selected: string | null, fileUr
     }
   };
 
-  for (const element of tree.renderer.container.querySelectorAll<SVGElement>('svg > g > *')) {
+  for (const element of elementsOf(tree)) {
     const { source, target, data } = drawnAs(element);
     if (source && target) {
       const [from, to] = [source.data.id, target.data.id];
       element.dataset.state = from === JOIN ? 'hidden' : !isLit ? '' : isLit(from, to) ? 'lit' : 'faded';
+      if (element.dataset.state === 'lit') raise(element);
       element.dataset.join = (target.data as Drawn['data']).join ?? '';
       continue;
     }
@@ -131,6 +136,29 @@ function dress(tree: FamilyTree, people: People, selected: string | null, fileUr
       element.append(drawn);
       dressOne(drawn, pet, PET_RADIUS);
     });
+  }
+}
+
+/** While the mouse is over someone, draws the line of their ancestors and descendants outward from them. */
+function trace(tree: FamilyTree, people: People, id: string | null) {
+  const over = id && people[id] && !people[id].kind ? id : null;
+  const line = over ? bloodlineOf(people, over) : null;
+  const linkOf = over ? bloodLinks(people, over) : null;
+  tree.renderer.container.toggleAttribute('data-tracing', !!over);
+  for (const element of elementsOf(tree)) {
+    const { source, target, data } = drawnAs(element);
+    const link = source && target ? linkOf?.(source.data.id, target.data.id) : null;
+    const steps = source ? undefined : line?.get(data.id);
+    const order = link ? link.order : steps === undefined ? undefined : Math.max(0, 2 * Math.abs(steps) - .5);
+    element.removeAttribute('data-blood');
+    element.removeAttribute('pathLength');
+    if (order === undefined) continue;
+    element.style.setProperty('--order', String(order));
+    if (link) {
+      element.setAttribute('pathLength', '1');
+      raise(element);
+    }
+    element.dataset.blood = link?.up ? 'up' : 'down';
   }
 }
 
@@ -224,6 +252,17 @@ export default function TreeCanvas({ people, selected, fileUrl, onSelect }: Prop
     dress(tree!, people, selected, fileUrl);
     showFold();
   };
+  const hovered = useRef<string | null>(null);
+  const hover = (event: PointerEvent) => {
+    const id = event.type === 'pointerleave' ? null : personAt(event.target);
+    if (!tree || event.pointerType !== 'mouse' || event.buttons || id === hovered.current) return;
+    hovered.current = id;
+    trace(tree, people, id);
+  };
+  const click = (event: MouseEvent) => {
+    if (tree) trace(tree, people, null);
+    onSelect(personAt(event.target));
+  };
   const press = (event: KeyboardEvent) => {
     const id = personAt(event.target);
     if (!id || (event.key !== 'Enter' && event.key !== ' ')) return;
@@ -234,7 +273,7 @@ export default function TreeCanvas({ people, selected, fileUrl, onSelect }: Prop
 
   return (
     <>
-      <div className="tree" onClick={(event: MouseEvent) => onSelect(personAt(event.target))} onKeyDown={press}><div ref={box} /></div>
+      <div className="tree" onClick={click} onKeyDown={press} onPointerOver={hover} onPointerLeave={hover}><div ref={box} /></div>
       {tree && (
         <div className="zoom">
           {fold && <button onClick={toggleFold}>{fold} branch</button>}

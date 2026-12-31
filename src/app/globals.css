@@ -5,6 +5,7 @@
   --paper: #fff;
   --soft: #6b6b6b;
   --hair: #dedede;
+  --faint: #8a8a8a;
 }
 * { box-sizing: border-box; min-width: 0; }
 [hidden] { display: none !important; }
@@ -75,16 +76,28 @@ main h1 { position: absolute; z-index: 5; top: 20px; left: 24px; pointer-events:
 .svg-container path[data-state=faded], .svg-container [data-state=faded] > circle { stroke: var(--hair); }
 .svg-container [data-state=faded] > .extendable { fill: var(--hair); }
 .svg-container [data-state=faded] > image { opacity: .25; }
-.svg-container [data-state=faded] > text tspan { fill: #8a8a8a; }
+.svg-container [data-state=faded] > text tspan { fill: var(--faint); }
 .svg-container [data-state=lit] > text tspan { fill: var(--ink); }
 .svg-container [data-state=open] > circle { fill: var(--ink); stroke-width: 6px; }
 .svg-container [data-state=open] > .node-label { stroke: none; }
 .svg-container [data-state=open] > text tspan { fill: var(--paper); }
-.svg-container [data-state=faded] > .initials { fill: #8a8a8a; }
+.svg-container [data-state=faded] > .initials { fill: var(--faint); }
 .svg-container [data-state=open] > .initials { fill: var(--paper); }
 .name-bar { fill: var(--ink); }
 .svg-container [data-state=hidden], .tooltip { display: none; }
-@media (prefers-reduced-motion: reduce) { .svg-container * { transition: none; } }
+
+/* Hovering: the direct bloodline draws itself outward from that person, one generation after another */
+.svg-container[data-tracing] svg > g > * { --ink: #d2d2d2; --soft: #d2d2d2; --faint: #d2d2d2; }
+.svg-container svg > g > [data-blood] { --ink: #000; --soft: #6b6b6b; --hair: #000; --faint: #000; }
+.svg-container[data-tracing] :not([data-blood]) > image { opacity: .25; }
+.svg-container [data-blood] > image { opacity: 1; }
+.svg-container path[data-blood] { stroke: var(--ink); stroke-width: 5px; transition-delay: calc(var(--order) * .16s); }
+.svg-container path[data-blood]:not([data-join=step], [data-join=former]) { stroke-dasharray: 1; animation: draw .3s ease-out calc(var(--order) * .16s); }
+.svg-container path[data-blood=up] { --from: -1; }
+.svg-container [data-person][data-blood] > :is(circle, image, .initials) { animation: swell .5s ease-out calc(var(--order) * .16s); }
+@keyframes draw { from { stroke-dashoffset: var(--from, 1); } }
+@keyframes swell { 45% { transform: scale(1.14); } }
+@media (prefers-reduced-motion: reduce) { .svg-container * { transition: none; animation: none !important; } }
 
 .toolbar { position: absolute; z-index: 5; top: 16px; right: 24px; display: flex; gap: 24px; align-items: center; }
 .toolbar > .link { background: var(--paper); }

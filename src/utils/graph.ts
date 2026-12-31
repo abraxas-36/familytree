@@ -1,6 +1,6 @@
 import type { FamilyTree } from '@benportner/js_family_tree';
 import type { People } from '@/types/family';
-import { childrenOf, descendantsOf, homePetsOf, isFormer, ownerOf, parentsOf, partnersOf, kinOf, year } from './family';
+import { bloodlineOf, childrenOf, descendantsOf, homePetsOf, isFormer, ownerOf, parentsOf, partnersOf, kinOf, year } from './family';
 
 type Options = NonNullable<ConstructorParameters<typeof FamilyTree>[2]>;
 export type TreeNode = Parameters<FamilyTree['nodeClickHandler']>[0];
@@ -72,6 +72,21 @@ export function litLinks(people: People, id: string): (from: string, to: string)
     if (isDown) return parents.some(parent => kin.has(parent));
     return parents.some(parent => parent !== person && kin.has(parent))
       || Object.keys(people).some(child => kin.has(child) && !people[child].kind && unionOf(parentsOf(people, child)) === union);
+  };
+}
+
+/** The links along someone's direct bloodline, numbered outward from them. Those to ancestors run up, against their own direction. */
+export function bloodLinks(people: People, id: string): (from: string, to: string) => { order: number; up: boolean } | null {
+  const line = bloodlineOf(people, id);
+  const childrenIn = (union: string) => [...line.keys()].filter(child => unionOf(parentsOf(people, child)) === union).map(child => line.get(child)!);
+  return (from, to) => {
+    const isDown = from.startsWith('u:');
+    const steps = line.get(isDown ? to : from);
+    if (steps === undefined) return null;
+    if (isDown) return steps > 0 ? { order: 2 * steps - 1, up: false } : { order: 2 * Math.abs(steps), up: true };
+    const children = childrenIn(to);
+    if (steps < 0) return children.some(child => child <= 0) ? { order: -2 * steps - 1, up: true } : null;
+    return children.some(child => child > 0) ? { order: 2 * steps, up: false } : null;
   };
 }
 

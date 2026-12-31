@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { People, Person, Tree } from '../src/types/family';
 import { applyChanges, deletePeople, EMPTY_PERSON, firstNameOf, initialsOf, isoDate, kinOf, lastNameOf, namesIn, peopleNamed, partnersOf, relationsOf, savePerson, webAddress, searchPeople, siblingsOf, tidyDate } from '../src/utils/family';
-import { keepCouplesTogether, litLinks, placeTogether, SPACE, toGraph } from '../src/utils/graph';
+import { bloodLinks, keepCouplesTogether, litLinks, placeTogether, SPACE, toGraph } from '../src/utils/graph';
 
 const sample: Tree = JSON.parse(readFileSync('config/sample-family.json', 'utf8'));
 const person = (part: Partial<Person>): Person => ({ ...EMPTY_PERSON, name: 'x', ...part });
@@ -159,4 +159,15 @@ test('typed dates settle on MM-DD-YYYY, and older free text is left alone', () =
   for (const kept of ['', '1932', 'August 2025', '12 May 1932', '25/12/1932']) assert.equal(tidyDate(kept), kept);
   assert.equal(isoDate('02-29-2024'), '2024-02-29');
   assert.deepEqual(['02-29-2023', '13-01-2000', '1932', ''].map(isoDate), ['', '', '', '']);
+});
+
+test('a direct bloodline runs outward through ancestors and descendants only', () => {
+  const linkOf = bloodLinks(sample.people, 'mother');
+  const parents = toGraph(sample.people).links.find(([, to]) => to === 'mother')![0];
+  const own = toGraph(sample.people).links.find(([, to]) => to === 'you')![0];
+  assert.deepEqual(linkOf(parents, 'mother'), { order: 0, up: true });
+  assert.deepEqual(linkOf('mothers-father', parents), { order: 1, up: true });
+  assert.deepEqual(linkOf('mother', own), { order: 0, up: false });
+  assert.deepEqual(linkOf(own, 'you'), { order: 1, up: false });
+  assert.deepEqual([linkOf('father', own), linkOf(parents, 'aunt')], [null, null]);
 });

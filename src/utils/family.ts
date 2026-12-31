@@ -154,16 +154,23 @@ export function relationsOf(people: People, id: string): Map<string, string> {
   return relations;
 }
 
+/** Everyone reached step by step, with the fewest steps to each. */
+function stepsFrom(start: string, next: (id: string) => string[]): Map<string, number> {
+  const steps = new Map([[start, 0]]);
+  for (const [at, count] of steps) next(at).forEach(other => { if (!steps.has(other)) steps.set(other, count + 1); });
+  return steps;
+}
+
+/** The generations between someone and each direct ancestor (below 0) and descendant (above 0). */
+export const bloodlineOf = (people: People, id: string) => new Map([
+  ...[...stepsFrom(id, x => parentsOf(people, x))].map(([other, steps]) => [other, -steps] as const),
+  ...stepsFrom(id, x => childrenOf(people, x)),
+]);
+
 /** Someone's whole family line: everyone in relationsOf(), all their ancestors, everyone descended from those, and their pets. */
 export function kinOf(people: People, id: string): Map<string, string> {
   const kin = relationsOf(people, id);
   if (people[id].kind) return kin;
-  /** Everyone reached step by step, with the fewest steps to each. */
-  const stepsFrom = (start: string, next: (id: string) => string[]) => {
-    const steps = new Map([[start, 0]]);
-    for (const [at, count] of steps) next(at).forEach(other => { if (!steps.has(other)) steps.set(other, count + 1); });
-    return steps;
-  };
   const great = (count: number) => 'Great-'.repeat(Math.max(0, count));
   const label = (up: number, down: number) => {
     const word = !down ? 'grandparent' : !up ? 'grandchild' : down === 1 ? 'aunt or uncle' : up === 1 ? 'niece or nephew' : 'cousin';
