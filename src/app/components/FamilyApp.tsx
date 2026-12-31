@@ -123,20 +123,20 @@ export default function FamilyApp({ store }: { store: Store }) {
     openForm('Edit details', {
       ...people[id], parents: parentsOf(people, id), partners, former: partners.filter(x => isFormer(people, id, x)),
       links: [...people[id].links ?? [], ...(addLink ? [{ title: '', note: '', url: '' }] : [])],
-    }, { personId: id, isParent: childrenOf(people, id).length > 0 });
+    }, { personId: id, asks: childrenOf(people, id).length ? 'parent' : partners.length ? 'partner' : undefined });
   };
   const addRelative = (relative: Relative) => {
     const id = current!;
     const parents = parentsOf(people, id);
     const partners = partnersOf(people, id).filter(x => !isFormer(people, id, x));
-    if (relative === 'parent') openForm('Add a parent of {0}', { partners: parents }, { of: [nameOf(id)], childId: id, isParent: true });
-    if (relative === 'partner') openForm('Add a partner of {0}', { partners: [id] }, { of: [nameOf(id)] });
+    if (relative === 'parent') openForm('Add a parent of {0}', { partners: parents }, { of: [nameOf(id)], childId: id, asks: 'parent' });
+    if (relative === 'partner') openForm('Add a partner of {0}', { partners: [id] }, { of: [nameOf(id)], asks: 'partner' });
     const both = partners.length === 1 ? [id, partners[0]] : [id];
     if (relative === 'pet') openForm('Add a pet of {0}', { kind: 'pet', parents: both }, { of: both.map(nameOf) });
     if (relative === 'child') {
       openForm('Add a child of {0}', { parents: both }, { of: both.map(nameOf) });
     }
-    if (relative === 'step-parent') openForm('Add a step-parent of {0}', { partners: [parents[0]] }, { of: [nameOf(id)], isParent: true });
+    if (relative === 'step-parent') openForm('Add a step-parent of {0}', { partners: [parents[0]] }, { of: [nameOf(id)], asks: 'parent' });
     if (relative === 'step-sibling') {
       const stepParents = stepParentsOf(people, id);
       if (stepParents.length) openForm('Add a step-sibling of {0}', { parents: [stepParents[0]] }, { of: [nameOf(id)] });

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { People, Person, Tree } from '../src/types/family';
-import { applyChanges, deletePeople, EMPTY_PERSON, firstNameOf, initialsOf, isoDate, kinOf, lastNameOf, namesIn, peopleNamed, partnersOf, relationsOf, savePerson, webAddress, searchPeople, siblingsOf, tidyDate } from '../src/utils/family';
+import { applyChanges, deletePeople, EMPTY_PERSON, firstNameOf, initialsOf, isoDate, kinOf, lastNameOf, namesIn, parentAsLeft, parentAsOf, peopleNamed, partnersOf, relationsOf, savePerson, webAddress, searchPeople, siblingsOf, tidyDate } from '../src/utils/family';
 import { chooseLanguage, relation } from '../src/utils/language';
 import { bloodLinks, keepCouplesTogether, litLinks, placeTogether, SPACE, toGraph } from '../src/utils/graph';
 
@@ -49,11 +49,11 @@ test('step relatives come from a parent’s partner', () => {
 test('partners stand side by side and no lines cross', () => {
   type Layers = Parameters<typeof keepCouplesTogether>[0];
   interface Spot { id: string; x: number; data: object; up: Spot[]; down: Spot[]; parents(): Spot[]; children(): Spot[] }
-  const { links, unions } = toGraph(sample.people);
+  const { links, unions, persons } = toGraph({ ...sample.people, father: { ...sample.people.father, parentAs: 'father' }, uncle: { ...sample.people.uncle, parentAs: 'father' } });
   const spots = new Map<string, Spot>();
   const spotOf = (id: string) => {
     if (!spots.has(id)) spots.set(id, {
-      id, x: 0, data: { role: 'node', node: { data: { isPerson: !id.startsWith('u:'), data: unions[id] ?? {} } } }, up: [], down: [], parents() { return this.up; }, children() { return this.down; } });
+      id, x: 0, data: { role: 'node', node: { data: { isPerson: !id.startsWith('u:'), data: unions[id] ?? persons[id] } } }, up: [], down: [], parents() { return this.up; }, children() { return this.down; } });
     return spots.get(id)!;
   };
   links.forEach(([from, to]) => {
@@ -80,6 +80,7 @@ test('partners stand side by side and no lines cross', () => {
   placeTogether(layers as unknown as Layers, () => 0);
   const between = (a: string, b: string) => Math.round(Math.abs(spotOf(a).x - spotOf(b).x));
   assert.equal(between('father', 'mother'), SPACE);
+  assert.ok(spotOf('mother').x < spotOf('father').x && spotOf('uncles-wife').x < spotOf('uncle').x, 'mothers stand on the left');
   assert.equal(between('mothers-father', 'mothers-step-parent'), SPACE);
   for (const layer of layers.filter(each => !each[0].id.startsWith('u:'))) {
     layer.slice(1).forEach((spot, i) => assert.ok(spot.x - layer[i].x >= SPACE - .01));
@@ -174,8 +175,8 @@ test('a direct bloodline runs outward through ancestors and descendants only', (
 });
 
 test('relationships name a mother or father, in English and German', () => {
-  const [mother, unknown] = [person({ parentAs: 'mother' }), person({})];
-  const roles = (who: typeof mother) => ['Parent', 'Step-parent', 'Great-grandparent', 'Sibling'].map(role => relation(role, who));
+  const [mother, unknown] = ['mother' as const, undefined];
+  const roles = (who?: 'mother') => ['Parent', 'Step-parent', 'Great-grandparent', 'Sibling'].map(role => relation(role, who));
   assert.deepEqual(roles(mother), ['Mother', 'Stepmother', 'Great-grandmother', 'Sibling']);
   assert.deepEqual(roles(unknown), ['Parent', 'Step-parent', 'Great-grandparent', 'Sibling']);
   chooseLanguage('de');
@@ -184,4 +185,10 @@ test('relationships name a mother or father, in English and German', () => {
   assert.equal(relation('Great-aunt or uncle', unknown), 'Großtante oder Großonkel');
   assert.equal(relation('Great-great-niece or nephew', unknown), 'Urgroßnichte oder Urgroßneffe');
   chooseLanguage('en');
+});
+
+test('a child has one mother and one father', () => {
+  const people = { a: person({ parentAs: 'father' }), b: person({}), c: person({ parents: ['a', 'b'] }), d: person({ partners: ['a'] }) };
+  assert.equal(parentAsLeft(people, ['c']), 'mother');
+  assert.deepEqual(['a', 'b', 'c', 'd'].map(id => parentAsOf(people, id)), ['father', 'mother', undefined, undefined]);
 });

@@ -1,7 +1,7 @@
 import type { FamilyTree } from '@benportner/js_family_tree';
 import { KeyboardEvent, MouseEvent, PointerEvent, useCallback, useEffect, useRef, useState } from 'react';
 import type { People } from '@/types/family';
-import { bloodlineOf, homePetsOf, initialsOf, kinOf, lifespan, ownerOf, relationsOf } from '@/utils/family';
+import { bloodlineOf, homePetsOf, initialsOf, kinOf, lifespan, ownerOf, parentAsOf, relationsOf } from '@/utils/family';
 import { relation, t, type Text } from '@/utils/language';
 import {
   BELOW_NAME, bloodLinks, edgesOf, familyLine, JOIN, type Join, keepCouplesTogether, litLinks, PET_RADIUS, petPlace, petSideOf, placeTogether, RADIUS, radiusOf, toGraph,
@@ -30,7 +30,7 @@ export const PAW = [[0, 4.5, 5.8, 4.8], [-7.6, -1.3, 2.2, 2.9], [-2.9, -5.8, 2.2
 const NOTHING = { start: '', persons: {}, unions: {}, links: [] };
 const drawnAs = (element: Element) => (element as Element & { __data__: Drawn }).__data__;
 const personAt = (target: EventTarget) => (target as Element).closest<SVGGElement>('[data-person]')?.dataset.person ?? null;
-const elementsOf = (tree: FamilyTree) => tree.renderer.container.querySelectorAll<SVGElement>('svg > g > *');
+const elementsOf = (tree: FamilyTree) => tree.renderer.container.querySelectorAll<SVGElement>('svg > g > :not(.trace)');
 const nodesOf = (tree: FamilyTree) => tree.nodes as TreeNode[];
 const viewOf = (tree: FamilyTree) => tree.renderer as unknown as View;
 
@@ -77,7 +77,7 @@ function dress(tree: FamilyTree, people: People, selected: string | null, fileUr
 
   const dressOne = (element: SVGElement, id: string, radius: number) => {
     const person = people[id];
-    const role = relations?.has(id) ? relation(relations.get(id)!, person) : '';
+    const role = relations?.has(id) ? relation(relations.get(id)!, parentAsOf(people, id)) : '';
     element.dataset.person = id;
     element.dataset.state = stateOf(id);
     element.setAttribute('role', 'button');
@@ -145,26 +145,54 @@ function dress(tree: FamilyTree, people: People, selected: string | null, fileUr
   }
 }
 
-/** While the mouse is over someone, draws the line of their ancestors and descendants outward from them. */
+/** How far the line runs in a second, and the longest it may take to reach the end of a large family. */
+const SPEED = 1000;
+const LONGEST = 2;
+
+/** While the mouse is over someone, one line flows outward from them through their ancestors and descendants. */
 function trace(tree: FamilyTree, people: People, id: string | null) {
+  const { container } = tree.renderer;
+  container.querySelectorAll('.trace').forEach(old => {
+    old.animate({ opacity: 0 }, 250).onfinish = () => old.remove();
+  });
   const over = id && people[id] && !people[id].kind ? id : null;
-  const line = over ? bloodlineOf(people, over) : null;
-  const linkOf = over ? bloodLinks(people, over) : null;
-  tree.renderer.container.toggleAttribute('data-tracing', !!over);
-  for (const element of elementsOf(tree)) {
-    const { source, target, data } = drawnAs(element);
-    const link = source && target ? linkOf?.(source.data.id, target.data.id) : null;
-    const steps = source ? undefined : line?.get(data.id);
-    const order = link ? link.order : steps === undefined ? undefined : Math.max(0, 2 * Math.abs(steps) - .5);
-    element.removeAttribute('data-blood');
-    element.removeAttribute('pathLength');
-    if (order === undefined) continue;
-    element.style.setProperty('--order', String(order));
-    if (link) {
-      element.setAttribute('pathLength', '1');
-      raise(element);
-    }
-    element.dataset.blood = link?.up ? 'up' : 'down';
+  container.toggleAttribute('data-tracing', !!over);
+  const elements = [...elementsOf(tree)];
+  elements.forEach(element => element.removeAttribute('data-blood'));
+  if (!over) return;
+
+  const linkOf = bloodLinks(people, over);
+  const links = elements.flatMap(element => {
+    const { source, target } = drawnAs(element);
+    const link = source && target && linkOf(source.data.id, target.data.id);
+    return link ? [{ ...link, path: element as unknown as SVGPathElement, ends: [source.data.id, target.data.id] }] : [];
+  }).sort((a, b) => a.order - b.order);
+  // The way from the person to everyone else, measured along the lines, so that the speed stays the same throughout.
+  const away = new Map([[over, 0]]);
+  const lines = links.map(({ path, up, ends }) => {
+    const [near, far] = up ? [...ends].reverse() : ends;
+    const [start, length] = [away.get(near) ?? 0, path.getTotalLength()];
+    away.set(far, start + length);
+    const count = Math.ceil(length / 5) || 1;
+    const points = Array.from({ length: count + 1 }, (_, i) => path.getPointAtLength(length * (up ? 1 - i / count : i / count)));
+    // Not a path, because the library takes every path for one of its own.
+    return { start, length, line: svgElement('polyline', { pathLength: 1, points: points.map(({ x, y }) => `${x},${y}`).join(' ') }) };
+  });
+  const speed = Math.max(SPEED, Math.max(...away.values()) / LONGEST);
+  const drawing = svgElement('svg', { class: 'trace' });
+  drawing.append(...lines.map(({ start, length, line }) => {
+    line.style.setProperty('--at', `${start / speed}s`);
+    line.style.setProperty('--for', `${length / speed}s`);
+    return line;
+  }));
+  elements.find(element => element.tagName === 'g')!.before(drawing);
+
+  const line = bloodlineOf(people, over);
+  for (const element of elements) {
+    const { source, data } = drawnAs(element);
+    if (source || !line.has(data.id)) continue;
+    element.style.setProperty('--at', `${(away.get(data.id) ?? 0) / speed}s`);
+    element.dataset.blood = data.id === over ? 'start' : 'line';
   }
 }
 

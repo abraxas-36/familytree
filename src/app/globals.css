@@ -66,7 +66,8 @@ main h1 { position: absolute; z-index: 5; top: 20px; left: 24px; pointer-events:
 /* Solid: has relatives folded away */
 .svg-container .extendable { fill: var(--ink); }
 .svg-container [data-person]:is(:hover, :focus-visible) > circle { stroke-width: 6px; }
-.svg-container image { filter: grayscale(1) contrast(1.08); pointer-events: none; }
+.svg-container image { filter: grayscale(1) contrast(1.08); pointer-events: none; transition: opacity .3s; }
+.svg-container :is(.initials, .paw, tspan) { transition: fill .3s; }
 .svg-container text { text-anchor: middle; font-size: 14px; fill: var(--soft); paint-order: stroke; stroke: var(--paper); stroke-width: 7px; stroke-linejoin: round; }
 .svg-container .initials { font-size: 34px; font-weight: 500; fill: var(--ink); stroke: none; pointer-events: none; }
 .svg-container .extendable + .initials { fill: var(--paper); }
@@ -87,18 +88,25 @@ main h1 { position: absolute; z-index: 5; top: 20px; left: 24px; pointer-events:
 [data-state=open] > .name-bar { fill: var(--ink); }
 .svg-container [data-state=hidden], .tooltip { display: none; }
 
-/* Hovering: the direct bloodline draws itself outward from that person, one generation after another */
-.svg-container[data-tracing] svg > g > * { --ink: #d2d2d2; --soft: #d2d2d2; --faint: #d2d2d2; }
+/* Hovering: everyone dims, and the direct bloodline lights up as one line flows outward from that person. --at is when it arrives */
+.svg-container[data-tracing] svg > g > * { --ink: #d2d2d2; --soft: #d2d2d2; --faint: #d2d2d2; --dim: #d2d2d2; }
 .svg-container svg > g > [data-blood] { --ink: #000; --soft: #6b6b6b; --hair: #000; --faint: #000; }
 .svg-container[data-tracing] :not([data-blood]) > image { opacity: .25; }
 .svg-container [data-blood] > image { opacity: 1; }
-.svg-container path[data-blood] { stroke: var(--ink); stroke-width: 5px; animation: thin calc(var(--order) * .16s); }
-.svg-container path[data-blood]:not([data-join=step], [data-join=former]) { stroke-dasharray: 1; animation: thin calc(var(--order) * .16s), draw .3s ease-out calc(var(--order) * .16s); }
-.svg-container path[data-blood=up] { --from: -1; }
-.svg-container [data-person][data-blood] > :is(circle, image, .initials) { animation: swell .5s ease-out calc(var(--order) * .16s); }
-@keyframes thin { from, to { stroke-width: 2px; } }
-@keyframes draw { from { stroke-dashoffset: var(--from, 1); } }
-@keyframes swell { 45% { transform: scale(1.14); } }
+.svg-container .trace { overflow: visible; }
+.trace polyline { fill: none; stroke: #000; stroke-width: 5px; stroke-linejoin: round; stroke-dasharray: 1; animation: draw var(--for) linear var(--at) backwards; }
+/* The open person is solid already, so they stay as they are */
+.svg-container [data-blood=line]:not([data-state=open]) :is(circle, .leash) { animation: light-line .35s ease-out var(--at) backwards, dim-line .25s; }
+.svg-container [data-blood=line]:not([data-state=open]) :is(.initials, .paw, tspan) { animation: light-text .35s ease-out var(--at) backwards, dim-text .25s; }
+.svg-container [data-blood=line]:not([data-state=open]) > image { animation: light-image .35s ease-out var(--at) backwards, dim-image .25s; }
+.svg-container [data-state=faded] { --was: var(--dim); }
+@keyframes draw { from { stroke-dashoffset: 1; } }
+@keyframes light-line { from { stroke: var(--dim); } }
+@keyframes light-text { from { fill: var(--dim); } }
+@keyframes light-image { from { opacity: .25; } }
+@keyframes dim-line { from { stroke: var(--was, #000); } to { stroke: var(--dim); } }
+@keyframes dim-text { from { fill: var(--was, #000); } to { fill: var(--dim); } }
+@keyframes dim-image { from { opacity: 1; } to { opacity: .25; } }
 @media (prefers-reduced-motion: reduce) { .svg-container * { transition: none; animation: none !important; } }
 
 .toolbar { position: absolute; z-index: 5; top: 16px; right: 24px; display: flex; gap: 24px; align-items: center; }
@@ -171,7 +179,7 @@ aside.profile { padding: 0; }
 .details details { border-top: 1px solid var(--hair); }
 .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 4px 0 24px; }
 .choices button { min-height: 44px; border-color: var(--soft); }
-.choices :is(button:hover, [aria-pressed=true]) { background: var(--ink); color: var(--paper); }
+.choices :is(button:hover:enabled, [aria-pressed=true]) { background: var(--ink); color: var(--paper); }
 .details .remove { align-self: center; margin: 28px 0 0; color: var(--soft); }
 .link { min-height: 32px; padding: 0; border: 0; border-radius: 2px; text-align: left; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--soft); }
 .link:hover { background: none; text-decoration-color: currentColor; }
@@ -211,9 +219,11 @@ aside:has(.person-form) { padding: 40px 48px 0; }
 /* The line that joins a couple, from the edge of one circle to the next */
 .couple > * + .kin .node::before { content: ''; position: absolute; top: 21px; right: calc(100% + 2px); width: 68px; border-top: 2px solid var(--ink); }
 .couple:has(.kin + .kin)::after { content: ''; position: absolute; top: 24px; bottom: 0; left: calc(50% - 1px); border-left: 2px solid; }
-/* A partner stands to the left, so the new circle stays above its name */
+/* A partner stands to the left, or to the right of a mother, so the new circle stays above its name */
 .couple:has(> .node) > .kin { position: absolute; top: 20px; right: calc(100% + 8px); }
 .kin + .node::before { content: ''; position: absolute; top: 40px; right: calc(100% + 3px); width: 42px; border-top: 2px solid var(--ink); }
+.couple.mother:has(> .node) > .kin { right: auto; left: calc(100% + 8px); }
+.mother > .kin + .node::before { right: auto; left: calc(100% + 3px); }
 .pet .kin + .node::before { border-top: 3px dotted; }
 .names { display: flex; gap: 16px; width: 100%; margin-top: 16px; }
 .name-field { flex: 1; padding: 4px 0; border: 0; font-size: 26px; font-weight: 600; line-height: 1.15; letter-spacing: -.02em; text-align: center; outline: 0; }
