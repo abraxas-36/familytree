@@ -52,11 +52,44 @@ function reach(start: string, next: (id: string) => string[]): Set<string> {
   return seen;
 }
 
-export const ancestorsOf = (people: People, id: string) => reach(id, x => parentsOf(people, x));
 export const descendantsOf = (people: People, id: string) => reach(id, x => childrenOf(people, x));
 
 export const fileIdsOf = (person: Person) =>
   [person.portrait, ...person.files.flatMap(file => [file.id, file.thumb])].filter((id): id is string => !!id);
+
+const currentPartnersOf = (people: People, id: string) => partnersOf(people, id).filter(other => !isFormer(people, id, other));
+
+/** A parent's partner who is not a parent. Step relatives are worked out, never stored. */
+export function stepParentsOf(people: People, id: string): string[] {
+  const parents = parentsOf(people, id);
+  return [...new Set(parents.flatMap(parent => currentPartnersOf(people, parent)))].filter(other => !parents.includes(other));
+}
+
+/** Everyone directly connected to a person, and what each of them is to that person. */
+export function relationsOf(people: People, id: string): Map<string, string> {
+  const relations = new Map<string, string>();
+  const add = (role: string, ids: string[]) => ids.forEach(other => {
+    if (other !== id && !relations.has(other)) relations.set(other, role);
+  });
+  const parents = parentsOf(people, id);
+  const isHalf = (other: string) => {
+    const theirs = parentsOf(people, other);
+    return parents.length === 2 && theirs.length === 2 && !theirs.every(parent => parents.includes(parent));
+  };
+  const siblings = siblingsOf(people, id);
+  const stepParents = stepParentsOf(people, id);
+  const partners = currentPartnersOf(people, id);
+  add('Parent', parents);
+  add('Step-parent', stepParents);
+  add('Partner', partners);
+  add('Former partner', partnersOf(people, id));
+  add('Sibling', siblings.filter(other => !isHalf(other)));
+  add('Half-sibling', siblings);
+  add('Child', childrenOf(people, id));
+  add('Step-sibling', stepParents.flatMap(other => childrenOf(people, other)));
+  add('Stepchild', partners.flatMap(other => childrenOf(people, other)));
+  return relations;
+}
 
 /** Saves one person. Links to partners are rewritten so that only this person's side holds them. */
 export function savePerson(people: People, id: string, person: Person, childId?: string): Changes {

@@ -35,9 +35,11 @@ permanent, so hosts that wipe the disk (such as Vercel) will lose the data. Set 
 
 ## Working on the code
 
-- `src/utils/layout.ts` draws the line that divides into the branches. `src/utils/family.ts` works out who is related to whom.
+- [js_family_tree](https://github.com/BenPortner/js_family_tree) arranges and draws the tree. `src/utils/graph.ts` turns the family into the data it reads.
+- `src/utils/family.ts` works out who is related to whom.
 - `npm test`, `npm run lint` and `npx tsc --noEmit` check it.
 - `npm run build:hosted` builds the same interface as a private claude.ai page, from `hosted/`.
 
 Based on an open-source family tree by its original authors; see [LICENSE](./LICENSE).
+js_family_tree is licensed under GPL-3.0. If you give a built copy of this app to someone else, the GPL's terms apply to that copy.
 Set in Familjen Grotesk, under the [SIL Open Font License](./src/app/fonts/familjen-grotesk-LICENSE.txt).

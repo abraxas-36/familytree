@@ -168,6 +168,36 @@
       "former": [],
       "files": [],
       "sample": true
+    },
+    "mothers-step-parent": {
+      "name": "Mother’s step-parent",
+      "birthName": "",
+      "born": "",
+      "died": "",
+      "birthplace": "",
+      "notes": "",
+      "parents": [],
+      "partners": [
+        "mothers-father"
+      ],
+      "former": [],
+      "files": [],
+      "sample": true
+    },
+    "mothers-step-sibling": {
+      "name": "Mother’s step-sibling",
+      "birthName": "",
+      "born": "",
+      "died": "",
+      "birthplace": "",
+      "notes": "",
+      "parents": [
+        "mothers-step-parent"
+      ],
+      "partners": [],
+      "former": [],
+      "files": [],
+      "sample": true
     }
   }
 }

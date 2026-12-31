@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import 'reactflow/dist/base.css';
 import './globals.css';
 
 export const metadata: Metadata = {

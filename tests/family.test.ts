@@ -2,46 +2,77 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { People, Person, Tree } from '../src/types/family';
-import { applyChanges, deletePeople, EMPTY_PERSON, partnersOf, savePerson, searchPeople, siblingsOf } from '../src/utils/family';
-import { layoutTree } from '../src/utils/layout';
+import { applyChanges, deletePeople, EMPTY_PERSON, partnersOf, relationsOf, savePerson, searchPeople, siblingsOf } from '../src/utils/family';
+import { keepCouplesTogether, litLinks, toGraph } from '../src/utils/graph';
 
 const sample: Tree = JSON.parse(readFileSync('config/sample-family.json', 'utf8'));
 const person = (part: Partial<Person>): Person => ({ ...EMPTY_PERSON, name: 'x', ...part });
 
-function assertNoOverlap(people: People) {
-  const spots = [...layoutTree(people).names.values()];
-  assert.equal(spots.length, Object.keys(people).length);
-  spots.forEach((a, i) => spots.slice(i + 1).forEach(b =>
-    assert.ok(a.x !== b.x || Math.abs(a.y - b.y) >= 43.9, 'people overlap')));
-}
-
-test('sample family: nobody overlaps, partners share a column, children come after parents', () => {
-  const { people } = sample;
-  assertNoOverlap(people);
-  const { names } = layoutTree(people);
-  for (const id of Object.keys(people)) {
-    partnersOf(people, id).forEach(other => assert.equal(names.get(other)!.x, names.get(id)!.x));
-    people[id].parents.forEach(parent => assert.ok(names.get(parent)!.x < names.get(id)!.x));
-  }
-});
-
-test('layout copes with empty trees, remarriage, cousins who marry, and loops in bad data', () => {
-  assertNoOverlap({});
-  assertNoOverlap({ a: person({ partners: ['b', 'c', 'd'], former: ['b'] }), b: person({}), c: person({}), d: person({}), k: person({ parents: ['a', 'b'] }) });
-  assertNoOverlap({
-    g: person({}), a: person({ parents: ['g'] }), b: person({ parents: ['g'] }),
-    c: person({ parents: ['a'], partners: ['b'] }), k: person({ parents: ['c', 'b'] }),
-  });
-  assertNoOverlap({ a: person({ parents: ['b'] }), b: person({ parents: ['a'] }), c: person({ parents: ['gone'] }) });
-});
-
-test('what leaves a line adds up to the line, also where two families join', () => {
-  const people = {
-    a: person({}), b: person({}), c: person({ parents: ['a'], partners: ['d'] }), d: person({ parents: ['b'] }),
-    k: person({ parents: ['c', 'd'] }), l: person({ parents: ['c', 'd'] }),
+test('everyone reaches the library as one connected graph, because it only draws what it can reach', () => {
+  const connected = (people: People) => {
+    const { persons, links } = toGraph(people);
+    const ids = Object.keys(persons);
+    const seen = new Set(ids.slice(0, 1));
+    for (const id of seen) links.filter(link => link.includes(id)).flat().forEach(other => seen.add(other));
+    return ids.every(id => seen.has(id));
   };
-  const [a, b, couple] = layoutTree(people).lines.filter(line => /h\d+$|A/.test(line.path)).map(line => line.width);
-  assert.equal(a + b, couple);
+  assert.ok(connected(sample.people));
+  assert.ok(connected(applyChanges(sample.people, deletePeople(sample.people, ['father', 'mother']))));
+  assert.ok(connected({ a: person({}), b: person({}) }));
+  assert.ok(connected({ a: person({}) }));
+});
+
+test('a couple without children, and children of two marriages, each get their own union', () => {
+  const { unions, links } = toGraph({
+    a: person({ partners: ['b', 'c'], former: ['b'] }), b: person({}), c: person({}), k: person({ parents: ['b', 'a'] }),
+  });
+  assert.deepEqual(Object.keys(unions).sort(), ['u:a+b', 'u:a+c']);
+  assert.deepEqual([unions['u:a+b'].join, unions['u:a+c'].join], ['former', 'step']);
+  assert.deepEqual(links.filter(([from]) => from.startsWith('u:')), [['u:a+b', 'k']]);
+});
+
+test('step relatives come from a parent’s partner', () => {
+  const { people } = sample;
+  const relations = relationsOf(people, 'mother');
+  assert.equal(relations.get('mothers-step-parent'), 'Step-parent');
+  assert.equal(relations.get('mothers-step-sibling'), 'Step-sibling');
+  assert.equal(relations.get('aunt'), 'Sibling');
+  assert.equal(relationsOf(people, 'mothers-father').get('mothers-step-sibling'), 'Stepchild');
+  assert.ok(litLinks(people, 'mother')('u:mothers-step-parent', 'mothers-step-sibling'));
+  assert.ok(!litLinks(people, 'mother')('u:fathers-father+fathers-mother', 'father'));
+  const divorced = { ...people, 'mothers-father': { ...people['mothers-father'], former: ['mothers-step-parent'] } };
+  assert.equal(relationsOf(divorced, 'mother').get('mothers-step-parent'), undefined);
+});
+
+test('partners stand side by side and no lines cross', () => {
+  type Layers = Parameters<typeof keepCouplesTogether>[0];
+  interface Spot { id: string; up: Spot[]; down: Spot[]; parents(): Spot[]; children(): Spot[] }
+  const { links } = toGraph(sample.people);
+  const spots = new Map<string, Spot>();
+  const spotOf = (id: string) => {
+    if (!spots.has(id)) spots.set(id, { id, up: [], down: [], parents() { return this.up; }, children() { return this.down; } });
+    return spots.get(id)!;
+  };
+  links.forEach(([from, to]) => {
+    spotOf(from).down.push(spotOf(to));
+    spotOf(to).up.push(spotOf(from));
+  });
+  const generations = [['fathers-mother', 'mothers-mother', 'fathers-father', 'mothers-step-parent', 'mothers-father'],
+    ['mothers-step-sibling', 'mother', 'uncle', 'aunt', 'father', 'uncles-wife'], ['you', 'cousin']];
+  const layers = generations.flatMap(ids => {
+    const people = ids.map(spotOf);
+    return [people, [...new Set(people.flatMap(spot => spot.down))]];
+  }).filter(layer => layer.length);
+  keepCouplesTogether(layers as unknown as Layers);
+  for (const layer of layers) {
+    const lines = layer.flatMap((spot, i) => spot.down.map(child => [i, layers[layers.indexOf(layer) + 1].indexOf(child)]));
+    assert.ok(!lines.some(([a, b]) => lines.some(([c, d]) => a < c && b > d)));
+  }
+  for (const [union, spot] of spots) {
+    if (spot.up.length !== 2 || !union.startsWith('u:')) continue;
+    const layer = layers.find(each => each.includes(spot.up[0]))!;
+    assert.equal(Math.abs(layer.indexOf(spot.up[0]) - layer.indexOf(spot.up[1])), 1);
+  }
 });
 
 test('unlinking a partner clears both sides', () => {

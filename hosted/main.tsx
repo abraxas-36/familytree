@@ -1,6 +1,5 @@
 // The same interface as the app, published as a private claude.ai page that keeps the family itself.
 import { createRoot } from 'react-dom/client';
-import 'reactflow/dist/base.css';
 import '../src/app/globals.css';
 import FamilyApp from '../src/app/components/FamilyApp';
 import type { Person } from '../src/types/family';

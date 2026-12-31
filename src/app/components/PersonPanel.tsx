@@ -1,11 +1,11 @@
 import type { ChangeEvent } from 'react';
 import type { FamilyFile, FileKind, People } from '@/types/family';
-import { childrenOf, isFormer, parentsOf, partnersOf, siblingsOf } from '@/utils/family';
+import { parentsOf, relationsOf } from '@/utils/family';
 import { acceptFor, isImage } from '@/utils/files';
 import ConfirmButton from './ConfirmButton';
 import Portrait from './Portrait';
 
-export type Relative = 'parent' | 'partner' | 'child' | 'sibling';
+export type Relative = 'parent' | 'partner' | 'child' | 'sibling' | 'step-parent' | 'step-sibling';
 
 const SECTIONS: { kind: FileKind; title: string }[] = [
   { kind: 'photo', title: 'Photos' },
@@ -32,12 +32,14 @@ export default function PersonPanel({ people, id, canEdit, fileUrl, onSelect, on
   const person = people[id];
   const count = person.files.length;
   const parents = parentsOf(people, id);
-  const relatives = { Parents: parents, Partners: partnersOf(people, id), Siblings: siblingsOf(people, id), Children: childrenOf(people, id) };
+  const relations = [...relationsOf(people, id)];
   const addable: [Relative, string, boolean][] = [
     ['parent', 'Parent', parents.length < 2],
     ['partner', 'Partner', true],
     ['child', 'Child', true],
     ['sibling', 'Sibling', parents.length > 0],
+    ['step-parent', 'Step-parent', parents.length > 0],
+    ['step-sibling', 'Step-sibling', parents.length > 0],
   ];
   const facts: [string, string][] = [
     ['Born', person.born], ['Died', person.died], ['Birthplace', person.birthplace], ['Name at birth', person.birthName],
@@ -54,13 +56,13 @@ export default function PersonPanel({ people, id, canEdit, fileUrl, onSelect, on
       <h2>{person.name}</h2>
       <dl>
         {facts.filter(([, value]) => value).map(([title, value]) => <div key={title}><dt>{title}</dt><dd>{value}</dd></div>)}
-        {Object.entries(relatives).filter(([, ids]) => ids.length).map(([title, ids]) => (
-          <div key={title}>
-            <dt>{title}</dt>
+        {[...new Set(relations.map(([, role]) => role))].map(role => (
+          <div key={role}>
+            <dt>{role}</dt>
             <dd>
-              {ids.map(other => (
+              {relations.filter(([, theirs]) => theirs === role).map(([other]) => (
                 <button className="link" key={other} onClick={() => onSelect(other)}>
-                  {people[other].name}{title === 'Partners' && isFormer(people, id, other) && ' (former)'}
+                  {people[other].name}
                 </button>
               ))}
             </dd>

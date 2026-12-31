@@ -43,27 +43,35 @@ option { color: #000; background: #fff; }
 .centred p { max-width: 44ch; }
 .centred form { display: grid; gap: 14px; width: min(300px, 80vw); text-align: left; }
 
-/* Canvas: a white page, one black line that divides, names sitting on it */
-.canvas { height: 100%; }
-.react-flow__pane { cursor: grab; }
-.react-flow__pane.dragging { cursor: grabbing; }
-.react-flow__attribution { background: none; }
-.react-flow__attribution a { color: var(--soft); font-size: 10px; }
-.lines { display: block; overflow: visible; }
-.lines path { fill: none; stroke: var(--ink); }
-.lines .faded path { stroke: var(--hair); }
-.lines .word { fill: var(--ink); stroke: none; }
+/* Tree: drawn by js_family_tree as circles, lines and labels */
+main h1 { position: absolute; z-index: 5; top: 20px; left: 24px; pointer-events: none; }
+.tree, .svg-container { height: 100%; }
+.svg-container svg { display: block; width: 100%; height: 100%; cursor: grab; user-select: none; -webkit-user-select: none; }
+.svg-container svg:active { cursor: grabbing; }
+.svg-container path { fill: none; stroke: var(--ink); stroke-width: 2px; transition: stroke-width .3s, stroke .3s; }
+.svg-container path[data-join=step] { stroke-dasharray: 7 6; }
+.svg-container path[data-join=former] { stroke-dasharray: 2 8; }
+.svg-container [data-person] { cursor: pointer; outline: none; }
+.svg-container circle { fill: var(--paper); stroke: var(--ink); stroke-width: 2.5px; transition: fill .25s, stroke .25s, stroke-width .25s; }
+/* Solid: has relatives folded away */
+.svg-container .extendable { fill: var(--ink); }
+.svg-container [data-person]:is(:hover, :focus-visible) circle { stroke-width: 6px; }
+.svg-container image { filter: grayscale(1) contrast(1.08); clip-path: circle(24px); pointer-events: none; }
+.svg-container text { text-anchor: middle; font-size: 13px; fill: var(--soft); paint-order: stroke; stroke: var(--paper); stroke-width: 7px; stroke-linejoin: round; }
+.svg-container .name { font-size: 16px; font-weight: 600; fill: var(--ink); }
 
-.person { justify-content: flex-start; gap: 10px; width: max-content; max-width: 212px; height: 44px; padding: 0; border: 0; border-radius: 0; text-align: left; transition: color .3s; }
-.person:hover { background: none; }
-.person b, .person small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.person b { font-size: 18px; line-height: 22px; font-weight: 600; letter-spacing: -.01em; }
-.person.partner b { font-weight: 400; }
-.person small { font-size: 14px; line-height: 18px; color: var(--soft); }
-.person:hover b { text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
-.person.open b, .person.open small { background: var(--ink); color: var(--paper); box-shadow: 0 0 0 5px var(--ink); text-decoration: none; overflow: visible; }
-.person.faded, .person.faded small { color: #8a8a8a; }
-.person .portrait { flex: none; width: 44px; height: 44px; border-radius: 50%; object-fit: cover; filter: grayscale(1) contrast(1.08); }
+.svg-container path[data-state=lit] { stroke-width: 5px; }
+.svg-container path[data-state=faded], .svg-container [data-state=faded] circle { stroke: var(--hair); }
+.svg-container [data-state=faded] .extendable { fill: var(--hair); }
+.svg-container [data-state=faded] image { opacity: .25; }
+.svg-container [data-state=faded] tspan { fill: #8a8a8a; }
+.svg-container [data-state=lit] tspan { fill: var(--ink); }
+.svg-container [data-state=open] circle { fill: var(--ink); stroke-width: 6px; }
+.svg-container [data-state=open] .node-label { stroke: none; }
+.svg-container [data-state=open] tspan { fill: var(--paper); }
+.name-bar { fill: var(--ink); }
+.svg-container [data-state=hidden], .tooltip { display: none; }
+@media (prefers-reduced-motion: reduce) { .svg-container * { transition: none; } }
 
 .toolbar { position: absolute; z-index: 5; top: 16px; right: 24px; display: flex; gap: 24px; align-items: center; }
 .toolbar > .link { background: var(--paper); }
@@ -75,21 +83,13 @@ option { color: #000; background: #fff; }
 .results button { width: 100%; min-height: 44px; padding: 0 8px; justify-content: space-between; gap: 10px; border: 0; border-radius: 0; text-align: left; }
 .results button:hover, .results button:focus-visible { background: var(--ink); color: var(--paper); }
 .results p { padding: 10px 0; color: var(--soft); }
-.zoom { display: flex; background: var(--paper); font-variant-numeric: tabular-nums; }
+.zoom { position: absolute; z-index: 5; right: 12px; bottom: 12px; display: flex; background: var(--paper); font-variant-numeric: tabular-nums; }
 .zoom button { min-width: 44px; min-height: 44px; padding: 0 8px; border: 0; border-radius: 0; }
 .zoom button:hover { background: var(--ink); color: var(--paper); }
 .sample-note { position: absolute; z-index: 5; left: 24px; bottom: 14px; display: flex; gap: 12px; align-items: center; background: var(--paper); font-size: 14px; color: var(--soft); }
 .sample-note .link { color: var(--ink); }
 .empty { height: 100%; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center; }
 .empty p { max-width: 42ch; }
-
-/* The line grows out of the T once, on arrival */
-@media (prefers-reduced-motion: no-preference) {
-  .arriving .lines { animation: grow 1.5s cubic-bezier(.5, 0, .2, 1) both; }
-  .arriving .person { animation: appear 1.5s ease-in both; }
-  @keyframes grow { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
-  @keyframes appear { 0%, 40% { opacity: 0; } }
-}
 
 /* Panel: the same rules in negative */
 aside { --ink: #fff; --paper: #000; --soft: #a6a6a6; --hair: #3a3a3a; color-scheme: dark; width: 400px; overflow-y: auto; overscroll-behavior: contain; padding: 20px 32px 48px; background: var(--paper); color: var(--ink); }
@@ -138,11 +138,12 @@ dialog form { display: grid; grid-template-columns: 2fr 1fr auto; gap: 0 12px; a
 @media (max-width: 760px) {
   .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
   aside { width: auto; height: 64dvh; padding: 8px 20px 40px; }
+  main h1 { font-size: 22px; top: 62px; left: 20px; }
   .toolbar { left: 20px; top: 8px; }
   .search { flex: 1; width: auto; }
   .sample-note { left: 20px; right: 20px; bottom: 60px; }
   .sample-note .link { flex: none; }
-  .app:has(aside) :is(.toolbar, .sample-note) { display: none; }
+  .app:has(aside) :is(h1, .toolbar, .sample-note) { display: none; }
   dialog form { grid-template-columns: 1fr; }
   dialog form .primary { margin-top: 14px; }
 }

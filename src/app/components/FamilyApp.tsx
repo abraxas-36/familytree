@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Changes, FamilyFile, FileKind, Person, Tree } from '@/types/family';
-import { deletePeople, EMPTY_PERSON, fileIdsOf, isFormer, parentsOf, partnersOf, savePerson } from '@/utils/family';
+import { deletePeople, EMPTY_PERSON, fileIdsOf, isFormer, parentsOf, partnersOf, savePerson, stepParentsOf } from '@/utils/family';
 import { makePortrait, uploadFile } from '@/utils/files';
 import type { Store } from '@/utils/store';
 import ConfirmButton from './ConfirmButton';
@@ -42,6 +42,8 @@ export default function FamilyApp({ store }: { store: Store }) {
 
   useEffect(() => store.subscribe(next => {
     if (!latest.current) setDraft(restoreDraft());
+    // A repeat of what is on screen would only restart the drawing.
+    if (JSON.stringify(next) === JSON.stringify(latest.current)) return;
     latest.current = next;
     setTree(next);
   }, setMessage), [store]);
@@ -121,6 +123,12 @@ export default function FamilyApp({ store }: { store: Store }) {
       const both = partners.length === 1 ? [id, partners[0]] : [id];
       openForm(`Add a child of ${listNames(both.map(nameOf))}`, { parents: both });
     }
+    if (relative === 'step-parent') openForm(`Add a step-parent of ${nameOf(id)}`, { partners: [parents[0]] });
+    if (relative === 'step-sibling') {
+      const stepParents = stepParentsOf(people, id);
+      if (stepParents.length) openForm(`Add a step-sibling of ${nameOf(id)}`, { parents: [stepParents[0]] });
+      else setMessage('Add the step-parent first. A step-sibling is their child.');
+    }
     if (relative === 'sibling') openForm(`Add a child of ${listNames(parents.map(nameOf))}`, { parents });
   };
 
@@ -193,7 +201,7 @@ export default function FamilyApp({ store }: { store: Store }) {
   return (
     <div className="app">
       <main>
-        <h1 className="hidden">Thum family tree</h1>
+        <h1>Thum family tree</h1>
         <div className="toolbar">
           <SearchBox people={people} onSelect={select} />
           {canEdit && !isEmpty && <button className="link" onClick={() => openForm('Add a person', {})}>Add person</button>}

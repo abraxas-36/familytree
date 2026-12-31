@@ -1,33 +1,8 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import ReactFlow, { Node, NodeProps, Panel, ReactFlowProvider, useReactFlow, useStore, useViewport } from 'reactflow';
-import type { People, Person } from '@/types/family';
-import { ancestorsOf, descendantsOf, lifespan, partnersOf, siblingsOf } from '@/utils/family';
-import { layoutTree, RUN } from '@/utils/layout';
-import FamilyLines from './FamilyLines';
-import Portrait from './Portrait';
-
-interface PersonNodeData {
-  person: Person;
-  id: string;
-  isPartner: boolean;
-  state: 'open' | 'lit' | 'faded' | '';
-  fileUrl: (id: string) => string;
-  onSelect: (id: string) => void;
-}
-
-const PersonNode = memo(function PersonNode({ data: { person, id, isPartner, state, fileUrl, onSelect } }: NodeProps<PersonNodeData>) {
-  const count = person.files.length;
-  const details = [lifespan(person), count && `${count} file${count > 1 ? 's' : ''}`].filter(Boolean).join(', ');
-  return (
-    <button className={`person ${isPartner ? 'partner' : ''} ${state}`} data-person={id} aria-current={state === 'open' || undefined}
-      onClick={() => onSelect(id)}>
-      <Portrait person={person} fileUrl={fileUrl} />
-      <span><b>{person.name}</b>{details && <small>{details}</small>}</span>
-    </button>
-  );
-});
-
-const nodeTypes = { person: PersonNode, lines: FamilyLines };
+import type { FamilyTree } from '@benportner/js_family_tree';
+import { KeyboardEvent, MouseEvent, useCallback, useEffect, useRef, useState } from 'react';
+import type { People } from '@/types/family';
+import { lifespan, relationsOf } from '@/utils/family';
+import { familyLine, JOIN, type Join, keepCouplesTogether, litLinks, RADIUS, toGraph, type TreeNode } from '@/utils/graph';
 
 interface Props {
   people: People;
@@ -36,83 +11,193 @@ interface Props {
   onSelect: (id: string | null) => void;
 }
 
-function Canvas({ people, selected, fileUrl, onSelect }: Props) {
-  const flow = useReactFlow();
-  const { zoom } = useViewport();
-  const [width, height] = [useStore(s => s.width), useStore(s => s.height)];
-  const [arriving, setArriving] = useState(true);
-  const layout = useMemo(() => layoutTree(people), [people]);
+interface Transform { x: number; y: number; k: number; translate(x: number, y: number): Transform; scale(k: number): Transform }
+/** The parts of the library's d3 renderer that move the view. It keeps them private and offers nothing else. */
+interface View {
+  svg: { transition(): { duration(ms: number): unknown }; node(): SVGSVGElement & { __zoom: Transform } };
+  zoom: { scaleBy(on: unknown, k: number): void; transform(on: unknown, to: Transform): void };
+}
+interface Drawn { source?: TreeNode; target?: TreeNode; data: { id: string; join?: Join; type: 'person' | 'union' } }
 
-  const nodes = useMemo(() => {
-    const lit = new Set(selected
-      ? [...ancestorsOf(people, selected), ...descendantsOf(people, selected), ...partnersOf(people, selected),
-        ...siblingsOf(people, selected)] : []);
-    const stateOf = (id: string) => (!selected ? '' : id === selected ? 'open' : lit.has(id) ? 'lit' : 'faded');
-    const lines: Node = {
-      id: 'lines', type: 'lines', position: { x: 0, y: layout.bounds.top }, data: { layout, selected },
-      selectable: false, focusable: false, zIndex: -1, style: { pointerEvents: 'none' },
-    };
-    const names: Node<PersonNodeData>[] = [...layout.names].map(([id, position]) => ({
-      id, position, type: 'person', zIndex: 1,
-      data: { person: people[id], id, isPartner: position.isPartner, state: stateOf(id), fileUrl, onSelect },
-    }));
-    return [lines, ...names];
-  }, [people, layout, selected, fileUrl, onSelect]);
+const LINE = 16;
+const NOTHING = { start: '', persons: {}, unions: {}, links: [] };
+const drawnAs = (element: Element) => (element as Element & { __data__: Drawn }).__data__;
+const personAt = (target: EventTarget) => (target as Element).closest<SVGGElement>('[data-person]')?.dataset.person ?? null;
+const nodesOf = (tree: FamilyTree) => tree.nodes as TreeNode[];
+const viewOf = (tree: FamilyTree) => tree.renderer as unknown as View;
 
-  const fit = useCallback((least: number, duration: number) => {
-    const { bounds } = layout;
-    const margin = width < 760 ? 20 : 56;
-    const zoom = Math.max(least, Math.min(1.25, (width - margin * 2) / bounds.width, (height - 140) / bounds.height));
-    flow.setViewport({
-      zoom,
-      x: Math.max(margin, (width - bounds.width * zoom) / 2),
-      y: Math.max(70, (height - bounds.height * zoom) / 2) - bounds.top * zoom,
-    }, { duration });
-  }, [flow, layout, width, height]);
-  // On arrival a wide tree on a phone starts at the T, large enough to read.
-  const arrived = useRef(false);
-  useEffect(() => {
-    if (arrived.current || !width) return;
-    arrived.current = true;
-    fit(0.6, 0);
-  }, [fit, width]);
-
-  /** Moves only when someone is off screen or too small to read. */
-  const reveal = useCallback((id: string) => {
-    const at = layout.names.get(id);
-    if (!at) return;
-    const view = flow.getViewport();
-    const [left, top] = [at.x * view.zoom + view.x, at.y * view.zoom + view.y];
-    const visible = left > 0 && top > 60 && left + RUN * view.zoom < width && top + 60 * view.zoom < height;
-    if (!visible || view.zoom < 0.5) {
-      flow.setCenter(at.x + RUN / 2, at.y + 50, { zoom: Math.max(view.zoom, 0.8), duration: 450 });
-    }
-  }, [layout, flow, width, height]);
-  useEffect(() => { if (selected && width) reveal(selected); }, [selected, reveal, width]);
-
-  return (
-    <div className={arriving ? 'canvas arriving' : 'canvas'}
-      onAnimationEnd={() => setArriving(false)}
-      onFocus={event => {
-        const id = event.target.dataset.person;
-        if (id && event.target.matches(':focus-visible')) reveal(id);
-      }}>
-      <ReactFlow nodes={nodes} edges={[]} nodeTypes={nodeTypes}
-        nodesDraggable={false} nodesConnectable={false} nodesFocusable={false} zoomOnDoubleClick={false}
-        minZoom={0.1} maxZoom={3}
-        deleteKeyCode={null} selectionKeyCode={null} multiSelectionKeyCode={null}
-        onPaneClick={() => onSelect(null)}>
-        <Panel position="bottom-right" className="zoom">
-          <button aria-label="Zoom out" onClick={() => flow.zoomOut({ duration: 200 })}>−</button>
-          <button aria-label="Zoom to 100%" onClick={() => flow.zoomTo(1, { duration: 200 })}>{Math.round(zoom * 100)}%</button>
-          <button aria-label="Zoom in" onClick={() => flow.zoomIn({ duration: 200 })}>+</button>
-          <button onClick={() => fit(0, 450)}>Fit</button>
-        </Panel>
-      </ReactFlow>
-    </div>
-  );
+function svgElement(name: string, attributes: Record<string, string | number>, text = '') {
+  const element = document.createElementNS('http://www.w3.org/2000/svg', name);
+  Object.entries(attributes).forEach(([key, value]) => element.setAttribute(key, String(value)));
+  element.textContent = text;
+  return element;
 }
 
-export default function TreeCanvas(props: Props) {
-  return <ReactFlowProvider><Canvas {...props} /></ReactFlowProvider>;
+/** Gives a new family to the library. It animates people who stay, and grows new ones out of someone they know. */
+function load(tree: FamilyTree, people: People, selected: string | null) {
+  const before = new Map(nodesOf(tree).filter(node => node.data.visible).map(node => [node.data.id, { x: node.x, y: node.y }]));
+  tree.data = toGraph(people);
+  // Importing also draws, but only the first person. Hold that back until everyone is unfolded.
+  tree.render = () => {};
+  tree.reimportData();
+  delete (tree as Partial<FamilyTree>).render;
+  if (!tree.root) return tree.renderer.render({ nodes: [], links: [], orientation: 'vertical' });
+  unfoldAll(tree);
+  const known = selected ? [selected, ...relationsOf(people, selected).keys()].find(id => before.has(id)) : undefined;
+  const origin = (nodesOf(tree).find(node => node.data.id === known) ?? tree.root) as TreeNode;
+  Object.assign(origin, before.get(origin.data.id) ?? { x: 0, y: 0 });
+  tree.render(origin);
+}
+
+function unfoldAll(tree: FamilyTree) {
+  for (let hidden = true; hidden;) {
+    const folded = nodesOf(tree).filter(node => node.data.visible && node.isPerson && node.extendable);
+    folded.forEach(node => node.showNeighbors(true));
+    hidden = folded.length > 0;
+  }
+}
+
+/** Dresses what the library drew: photo or initials, name, dates, and how each person relates to the open one. */
+function dress(tree: FamilyTree, people: People, selected: string | null, fileUrl: (id: string) => string) {
+  const open = selected && people[selected] ? selected : null;
+  const relations = open ? relationsOf(people, open) : null;
+  const isLit = open ? litLinks(people, open) : null;
+  for (const element of tree.renderer.container.querySelectorAll<SVGElement>('svg > g > *')) {
+    const { source, target, data } = drawnAs(element);
+    if (source && target) {
+      const [from, to] = [source.data.id, target.data.id];
+      element.dataset.state = from === JOIN ? 'hidden' : !isLit ? '' : isLit(from, to) ? 'lit' : 'faded';
+      element.dataset.join = (target.data as Drawn['data']).join ?? '';
+      continue;
+    }
+    const person = people[data.id];
+    if (data.type === 'union' || !person) continue;
+    const role = relations?.get(data.id) ?? '';
+    element.dataset.person = data.id;
+    element.dataset.state = !open ? '' : data.id === open ? 'open' : role ? 'lit' : 'faded';
+    element.setAttribute('role', 'button');
+    element.setAttribute('tabindex', '0');
+    element.setAttribute('aria-pressed', String(data.id === open));
+    element.setAttribute('aria-label', [person.name, role].filter(Boolean).join(', '));
+
+    element.querySelectorAll('image, .name-bar').forEach(old => old.remove());
+    if (person.portrait) {
+      element.querySelector('circle')!.after(svgElement('image', {
+        href: fileUrl(person.portrait), x: -RADIUS, y: -RADIUS, width: RADIUS * 2, height: RADIUS * 2, preserveAspectRatio: 'xMidYMid slice',
+      }));
+    }
+
+    // Names longer than one line break at the space nearest the middle.
+    const middle = person.name.length / 2;
+    const spaces = [...person.name.matchAll(/\s/g)].map(match => match.index).sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle));
+    const lines = person.name.length > 16 && spaces.length ? [person.name.slice(0, spaces[0]), person.name.slice(spaces[0] + 1)] : [person.name];
+    const label = element.querySelector<SVGTextElement>('.node-label')!;
+    label.replaceChildren(
+      ...lines.map((line, i) => svgElement('tspan', { x: 0, y: RADIUS + 20 + i * LINE, class: 'name' }, line)),
+      ...[role || lifespan(person)].filter(Boolean).map(line => svgElement('tspan', { x: 0, y: RADIUS + 22 + lines.length * LINE }, line)),
+    );
+    if (data.id === open) {
+      const { x, y, width, height } = label.getBBox();
+      label.before(svgElement('rect', { class: 'name-bar', x: x - 8, y: y - 5, width: width + 16, height: height + 10 }));
+    }
+  }
+}
+
+export default function TreeCanvas({ people, selected, fileUrl, onSelect }: Props) {
+  const box = useRef<HTMLDivElement>(null);
+  const [tree, setTree] = useState<FamilyTree | null>(null);
+  const [fold, setFold] = useState('');
+  const loaded = useRef<People | null>(null);
+
+  // The library needs a browser, so it cannot load while the server prepares the page.
+  useEffect(() => {
+    const container = box.current!;
+    let gone = false;
+    import('@benportner/js_family_tree/dist/js_family_tree.esm.js').then(({ FamilyTree }) => {
+      if (gone) return;
+      loaded.current = null;
+      setTree(new FamilyTree(NOTHING, container, {
+        orientation: 'vertical',
+        transitionDuration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 750,
+        nodeSize: () => [184, 104],
+        decross: keepCouplesTogether,
+        linkPathFunction: familyLine,
+        nodeSizeFunction: node => (node.isPerson ? RADIUS : 0),
+        nodeLabelFunction: () => [],
+        nodeClickFunction: () => {},
+        // The default puts names into the page as HTML, which would run any code typed into one.
+        nodeTooltipFunction: () => undefined,
+      }));
+    });
+    return () => {
+      gone = true;
+      container.replaceChildren();
+    };
+  }, []);
+
+  const move = useCallback((k: number | null, x: number, y: number) => {
+    const { svg, zoom } = viewOf(tree!);
+    const now = svg.node().__zoom;
+    const { width, height } = svg.node().getBoundingClientRect();
+    const scale = k ?? now.k;
+    zoom.transform(svg.transition().duration(750),
+      now.scale(1 / now.k).translate(width / 2 - x * scale - now.x, height / 2 - y * scale - now.y).scale(scale));
+  }, [tree]);
+
+  const fit = useCallback(() => {
+    const shown = nodesOf(tree!).filter(node => node.data.visible);
+    if (!shown.length) return;
+    const { width, height } = viewOf(tree!).svg.node().getBoundingClientRect();
+    const [left, right] = [Math.min(...shown.map(n => n.x)) - 80, Math.max(...shown.map(n => n.x)) + 80];
+    const [top, bottom] = [Math.min(...shown.map(n => n.y)) - 50, Math.max(...shown.map(n => n.y)) + 100];
+    move(Math.min(1.25, (width - 40) / (right - left), (height - 150) / (bottom - top)), (left + right) / 2, (top + bottom) / 2);
+  }, [tree, move]);
+
+  const nodeOf = useCallback((id: string | null) => nodesOf(tree!).find(node => node.data.id === id), [tree]);
+  const showFold = useCallback(() => {
+    const node = nodeOf(selected);
+    setFold(!node ? '' : node.extendable ? 'Unfold' : node.insertedNodes.length ? 'Fold' : '');
+  }, [nodeOf, selected]);
+
+  useEffect(() => {
+    if (!tree) return;
+    if (loaded.current !== people) load(tree, people, selected);
+    loaded.current = people;
+    const node = nodeOf(selected);
+    if (node && !node.data.visible) {
+      unfoldAll(tree);
+      tree.render(tree.root as TreeNode);
+    }
+    dress(tree, people, selected, fileUrl);
+    showFold();
+    if (node) move(null, node.x, node.y);
+    else fit();
+  }, [tree, people, selected, fileUrl, nodeOf, showFold, move, fit]);
+
+  const toggleFold = () => {
+    tree!.nodeClickHandler(nodeOf(selected)!);
+    dress(tree!, people, selected, fileUrl);
+    showFold();
+  };
+  const press = (event: KeyboardEvent) => {
+    const id = personAt(event.target);
+    if (!id || (event.key !== 'Enter' && event.key !== ' ')) return;
+    event.preventDefault();
+    onSelect(id);
+  };
+  const zoomBy = (scale: number) => viewOf(tree!).zoom.scaleBy(viewOf(tree!).svg.transition().duration(200), scale);
+
+  return (
+    <>
+      <div className="tree" onClick={(event: MouseEvent) => onSelect(personAt(event.target))} onKeyDown={press}><div ref={box} /></div>
+      {tree && (
+        <div className="zoom">
+          {fold && <button onClick={toggleFold}>{fold} branch</button>}
+          <button aria-label="Zoom out" onClick={() => zoomBy(1 / 1.3)}>−</button>
+          <button aria-label="Zoom in" onClick={() => zoomBy(1.3)}>+</button>
+          <button onClick={fit}>Fit</button>
+        </div>
+      )}
+    </>
+  );
 }
