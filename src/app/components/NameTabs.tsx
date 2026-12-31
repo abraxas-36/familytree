@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { People } from '@/types/family';
 import { type NameKind, namesIn } from '@/utils/family';
 import { t, type Text } from '@/utils/language';
@@ -16,11 +16,37 @@ export default function NameTabs({ people, filter, onChange }: { people: People;
     setOpen(false);
     onChange(kind && { kind, name: '' });
   };
+  const nav = useRef<HTMLElement>(null);
+  const places = useRef(new Map<HTMLElement, number>());
+
+  // Whatever stays slides to its new place, while the rest fades in and out.
+  useLayoutEffect(() => {
+    const before = places.current;
+    const shown = [...nav.current!.children].filter(each => !each.matches('[inert]')) as HTMLElement[];
+    places.current = new Map(shown.map(each => [each, each.offsetLeft]));
+    if (!before.size || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const easing = 'cubic-bezier(.2, .8, .2, 1)';
+    shown.forEach((each, i) => {
+      const moved = (before.get(each) ?? 0) - each.offsetLeft;
+      if (!before.has(each)) each.animate({ opacity: [0, 1], transform: ['translateX(-12px)', 'none'] }, { delay: 80 + i * 40, duration: 300, easing, fill: 'backwards' });
+      else if (moved) each.animate({ transform: [`translateX(${moved}px)`, 'none'] }, { duration: 350, easing });
+    });
+    before.forEach((left, each) => {
+      if (places.current.has(each)) return;
+      each.inert = true;
+      each.style.cssText = `position: absolute; left: ${left}px; margin: 0; z-index: -1; white-space: nowrap`;
+      nav.current!.append(each);
+      each.animate({ opacity: [1, 0] }, { duration: 150, fill: 'forwards' }).onfinish = () => each.remove();
+    });
+  });
+
+  const views = [...VIEWS].sort(([a], [b]) => Number(b === current) - Number(a === current));
   return (
-    <nav className="name-tabs" aria-label={t('Filter by name')}
+    <nav ref={nav} className="name-tabs" aria-label={t('Filter by name')}
       onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
-      <button className="current" aria-expanded={open} onClick={() => setOpen(!open)}>{t(VIEWS.find(([kind]) => kind === current)![1])}</button>
-      {open && VIEWS.filter(([kind]) => kind !== current).map(([kind, title]) => <button key={title} onClick={() => choose(kind)}>{t(title)}</button>)}
+      {views.slice(0, open ? undefined : 1).map(([kind, title]) => (kind === current
+        ? <button key={title} className="current" aria-expanded={open} onClick={() => setOpen(!open)}>{t(title)}</button>
+        : <button key={title} onClick={() => choose(kind)}>{t(title)}</button>))}
       {!open && filter && names.map(name => (
         <button key={name} aria-pressed={filter.name === name} onClick={() => onChange({ ...filter, name })}>{name}</button>
       ))}

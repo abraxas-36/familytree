@@ -196,13 +196,22 @@ const linksOf = (tree: FamilyTree) => [...elementsOf(tree)].flatMap(element => {
 });
 const shapesOf = (tree: FamilyTree) => new Map(linksOf(tree).map(({ key, path }) => [key, path.getAttribute('d')!]));
 
-/** After a change, lines that only changed shape bend into their new one, and new lines sprout out of whoever was there before. */
-function sprout(tree: FamilyTree, people: People, before: Map<string, string>, known: string[]) {
+/** Fades something in or out in one place. The library would pile up everyone a filter shows or hides on one person. */
+function fade(element: Element, place: Keyframe, shown: boolean) {
+  element.animate([place, place], MOVE * 1.2);
+  // Lines leave first and come last, because they would show through a circle that is half faded.
+  const [delay, duration] = element.tagName === 'path' ? (shown ? [.75, .3] : [0, .15]) : (shown ? [.5, .5] : [.05, .45]);
+  element.animate({ opacity: shown ? [0, 1] : [1, 0] }, { delay: MOVE * delay, duration: MOVE * duration, easing: 'ease-out', fill: shown ? 'backwards' : 'both' });
+}
+
+/** After a change, lines that only changed shape bend into their new one, and new lines sprout out of whoever was there before. A filter fades them instead. */
+function sprout(tree: FamilyTree, people: People, before: Map<string, string>, known: string[], filtered: boolean) {
   const now = new Set((tree.data.links as string[][]).map(link => link.join('>')));
   const links = linksOf(tree).filter(({ key, path }) => {
     // Whatever is left of the change before this one.
     path.getAnimations().forEach(animation => animation.cancel());
-    if (!now.has(key)) path.remove();
+    if (!now.has(key) && filtered) fade(path, { d: `path("${path.getAttribute('d')}")` }, false);
+    else if (!now.has(key)) path.remove();
     return now.has(key) && !before.has(key);
   });
   const childrenIn = (keys: Iterable<string>, union: string) => [...keys].filter(key => key.startsWith(`${union}>`)).map(key => key.split('>')[1]);
@@ -220,6 +229,19 @@ function sprout(tree: FamilyTree, people: People, before: Map<string, string>, k
     if (shape) path.animate({ d: [`path("${shape}")`, `path("${familyLine({ source, target })}")`] }, { duration: MOVE, easing: 'cubic-bezier(.65, 0, .35, 1)' });
     return !shape;
   });
+  if (filtered) {
+    fresh.forEach(({ path, source, target }) => fade(path, { d: `path("${familyLine({ source, target })}")` }, true));
+    for (const element of elementsOf(tree)) {
+      const { source, data } = drawnAs(element);
+      if (source || data.type === 'union') continue;
+      const { x, y } = drawnAs(element) as unknown as TreeNode;
+      const { transform } = getComputedStyle(element);
+      element.getAnimations().forEach(animation => animation.cancel());
+      if (!people[data.id]) fade(element, { transform }, false);
+      else if (!known.includes(data.id)) fade(element, { transform: `translate(${x}px, ${y}px)` }, true);
+    }
+    return;
+  }
   while (fresh.length) {
     const next = fresh.findIndex(({ source, target }) => away.has(source.data.id) || away.has(target.data.id));
     if (next < 0) break;
@@ -375,10 +397,10 @@ export default function TreeCanvas({ people, everyone, selected, fileUrl, onSele
       const [known, before] = [Object.keys(loaded.current ?? {}), shapesOf(tree)];
       throwOut(tree, known.filter(id => !everyone[id]), width.current / 2);
       load(tree, people, selected);
-      // A filter only changes who is shown, and the first family has nobody to sprout from.
-      if (known.length && family.current !== everyone && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      // The first family has nobody to sprout from.
+      if (known.length && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
         dress(tree, people, selected, fileUrl);
-        sprout(tree, people, before, known);
+        sprout(tree, people, before, known, family.current === everyone);
       }
       family.current = everyone;
     }
