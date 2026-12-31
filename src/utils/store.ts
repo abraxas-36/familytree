@@ -6,7 +6,8 @@ export interface Store {
   canEdit: boolean;
   /** Calls back with the tree now and after every change. Returns a function that stops it. */
   subscribe(onTree: (tree: Tree) => void, onError: (message: string) => void): () => void;
-  save(changes: Changes): Promise<void>;
+  /** Resolves to 'waiting' when the change was sent for approval instead of saved. */
+  save(changes: Changes): Promise<'waiting' | void>;
   /** Stores a file and returns its id. */
   upload(blob: Blob, type: string): Promise<string>;
   remove(ids: string[]): Promise<void>;
@@ -15,7 +16,8 @@ export interface Store {
 
 async function request(url: string, init?: RequestInit): Promise<Response> {
   const response = await fetch(url, init);
-  if (response.status === 401) location.reload();
+  // 401: signed out. 403: the account was removed or is not approved.
+  if (response.status === 401 || response.status === 403) location.reload();
   if (!response.ok) {
     const body = await response.json().catch(() => null);
     throw new Error(body?.error ?? `the server answered ${response.status}`);
@@ -48,16 +50,21 @@ export function createServerStore(): Store {
       };
     },
     async save(changes) {
+      const before = tree?.people ?? {};
+      const was = Object.fromEntries(Object.keys(changes).filter(id => before[id]).map(id => [id, before[id]]));
+      let status: string;
       saving++;
       try {
-        await request('/api/tree', {
+        const response = await request('/api/tree', {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ people: changes }),
+          body: JSON.stringify({ people: changes, was }),
         });
+        ({ status } = await response.json());
       } finally {
         saving--;
       }
+      if (status === 'waiting') return 'waiting';
       if (!tree) return;
       tree = { people: applyChanges(tree.people, changes) };
       notify(tree);

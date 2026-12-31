@@ -232,3 +232,19 @@ dialog form { display: grid; grid-template-columns: 2fr 1fr auto; gap: 0 12px; a
   dialog form .primary { margin-top: 14px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* Accounts and approvals */
+.account { max-width: 680px; margin: 0 auto; padding: 24px 24px 80px; }
+main.account h1 { position: static; margin: 24px 0 12px; }
+.account h2 { font-size: 22px; margin-bottom: 8px; }
+.account article { padding: 20px 0; border-bottom: 1px solid var(--hair); overflow-wrap: anywhere; }
+.account ul { margin: 8px 0 16px; padding-left: 20px; }
+.account li { white-space: pre-line; }
+.account .actions { margin-top: 12px; }
+.account select { width: auto; flex: 1 1 220px; }
+.centred form .link { justify-self: center; }
+.account li a { color: inherit; text-underline-offset: 3px; }
+a.link { display: inline-flex; align-items: center; color: inherit; flex: none; }
+.mine { display: flex; gap: 24px; }
+/* On a phone these sit beside the title, so the search box keeps its room */
+@media (max-width: 760px) { .mine { position: absolute; top: 48px; right: 0; } }
