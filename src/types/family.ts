@@ -1,19 +1,39 @@
+export type FileKind = 'photo' | 'document' | 'certificate';
+
+export interface FamilyFile {
+  id: string;
+  thumb?: string;
+  kind: FileKind;
+  type: string;
+  size: number;
+  title: string;
+  date: string;
+}
+
 export interface Person {
-    id: string;
-    name: string;
-    info: string;
-    birthYear?: number;
-    deathYear?: number;
-    spouse?: string;
-    children?: Person[];
-    fatherId?: string;
+  name: string;
+  birthName: string;
+  /** Free text, because family dates are often partial: "1932", "June 1954". */
+  born: string;
+  died: string;
+  birthplace: string;
+  notes: string;
+  /** At most two ids. Children and siblings are derived from this. */
+  parents: string[];
+  /** Stored on either side of the couple; read it through partnersOf(). */
+  partners: string[];
+  /** The subset of partners that are separated or divorced. */
+  former: string[];
+  portrait?: string;
+  files: FamilyFile[];
+  sample?: boolean;
 }
 
-export interface Generation {
-    title: string;
-    people: Person[];
+export type People = Record<string, Person>;
+
+export interface Tree {
+  people: People;
 }
 
-export interface FamilyData {
-    generations: Generation[];
-} 
+/** People to write, by id. null deletes the person. */
+export type Changes = Record<string, Person | null>;

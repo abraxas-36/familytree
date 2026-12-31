@@ -1,221 +1,43 @@
-# Family Tree
+# Thum family tree
 
-English | [中文](./README.zh.md)
+An interactive family tree in black and white. Drag to move, scroll to zoom, and open anyone to see
+their details, relatives, photos, documents and certificates.
 
-A family tree visualization project built with [Next.js](https://nextjs.org) for displaying and managing your family history and member relationships.
+## Run it on your computer
 
-## Demo Website
-
-You can visit [https://familytree.pomodiary.com/](https://familytree.pomodiary.com/) to see an online demonstration of this project.
-
-## Features
-
-- Visual representation of multiple generations of family members
-- Relationship connections between family members
-- Detailed personal information records
-- Optional login authentication mechanism
-- Fully customizable interface and data
-
-## Quick Start
-
-### Install Dependencies
+You need [Node.js](https://nodejs.org) 20 or newer.
 
 ```bash
 npm install
-# or
-yarn install
-# or
-pnpm install
-# or
-bun install
-```
-
-### Configure the Project
-
-1. Copy the environment variable template and configure it:
-
-```bash
-cp .env.local.example .env.local
-```
-
-2. Set your configurations in the `.env.local` file:
-
-```
-# Whether login authentication is required (true/false)
-NEXT_PUBLIC_REQUIRE_AUTH=false
-
-# Authentication mode (all: allow all family members, specific: only allow specific names)
-AUTH_MODE=specific
-# Specific user login name
-SPECIFIC_NAME=白景琦
-
-# Surname configuration (for website title, description, and footer)
-NEXT_PUBLIC_FAMILY_NAME=白
-
-# Application port configuration
-PORT=3000
-```
-
-### Add Family Data
-
-1. Create your family data file `family-data.json` in the `config` directory, you can refer to `family-data.example.json` or `family-data.json`.
-
-2. Add your family member information in the following format:
-
-```json
-{
-  "generations": [
-    {
-      "title": "First Generation",
-      "people": [
-        {
-          "id": "person-id",
-          "name": "Name",
-          "info": "Person description",
-          "fatherId": "Father's ID",
-          "birthYear": 1900,
-          "deathYear": 1980
-        }
-      ]
-    }
-  ]
-}
-```
-
-Field descriptions:
-- `id`: Unique identifier for each person, used to establish relationships
-- `name`: Name
-- `info`: Personal description, life summary, etc.
-- `fatherId`: Father's ID, used to establish generational relationships
-- `birthYear`: Birth year (optional)
-- `deathYear`: Death year (optional)
-
-### Run the Project
-
-```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Visit [http://localhost:3000](http://localhost:3000) to view your family tree.
+Open <http://localhost:3000>. In this mode the app only listens on your own computer, so it needs no password.
 
-## Data Format Details
+The tree starts with placeholder relatives. Open one to rename it or remove it, or clear them all at once.
 
-Family data is stored in JSON format, organized by generations:
+## Your family's data stays out of Git
 
-- Each generation has a title and a group of people
-- Each person includes ID, name, information, and father's ID
-- Parent-child relationships are established through `fatherId`
-- You can add spouse, children, and other important information in the info field
+People and uploads are saved in the `data` folder, which Git ignores. **To back up the family, copy that folder.**
+Photos can be JPEG, PNG, WebP or GIF. Documents and certificates can also be PDF, text, CSV or Markdown. The limit is 32 MB a file.
 
-Example:
-```json
-{
-  "generations": [
-    {
-      "title": "First Generation",
-      "people": [
-        {
-          "id": "ancestor",
-          "name": "Ancestor",
-          "info": "Family founder, born in 1850",
-          "birthYear": 1850
-        }
-      ]
-    },
-    {
-      "title": "Second Generation",
-      "people": [
-        {
-          "id": "second-gen-1",
-          "name": "First Son",
-          "info": "Born in 1880, wife Wang",
-          "fatherId": "ancestor",
-          "birthYear": 1880,
-          "deathYear": 1950
-        },
-        {
-          "id": "second-gen-2",
-          "name": "Second Son",
-          "info": "Born in 1885, wife Li",
-          "fatherId": "ancestor",
-          "birthYear": 1885,
-          "deathYear": 1960
-        }
-      ]
-    }
-  ]
-}
+## Put it on a server
+
+Copy `.env.local.example` to `.env.local` and set `FAMILY_PASSWORD`. Then:
+
+```bash
+npm run build
+npm start
 ```
 
-## Using AI to Generate Family Data
+Without a password the server refuses to show anything. It must be reached over HTTPS, and its disk must be
+permanent, so hosts that wipe the disk (such as Vercel) will lose the data. Set `DATA_DIR` to keep the data elsewhere.
 
-If you have a large amount of family data to organize, you can use AI to help you quickly generate JSON data in the correct format:
+## Working on the code
 
-1. Prepare your family information text, including names, relationships, and relevant information for each generation
-2. Provide the following format guide to AI (such as DeepSeek, ChatGPT, Claude, etc.):
+- `src/utils/layout.ts` draws the line that divides into the branches. `src/utils/family.ts` works out who is related to whom.
+- `npm test`, `npm run lint` and `npx tsc --noEmit` check it.
+- `npm run build:hosted` builds the same interface as a private claude.ai page, from `hosted/`.
 
-```
-Please organize the family information I provide into the following JSON format:
-{
-  "generations": [
-    {
-      "title": "Xth Generation",
-      "people": [
-        {
-          "id": "unique-identifier",
-          "name": "Name",
-          "info": "Detailed information",
-          "fatherId": "Father's ID",
-          "birthYear": birth year,
-          "deathYear": death year
-        }
-      ]
-    }
-  ]
-}
-
-Requirements:
-1. Generate a unique id for each person (such as first-gen-1, second-gen-2, etc.)
-2. Correctly set fatherId to establish parent-child relationships
-3. Categorize people by generation
-4. Include spouse, achievements, etc. in the info field
-5. Use birthYear and deathYear to record birth and death years (if available)
-6. Ensure the JSON format is valid and can be directly imported into the system
-```
-
-3. Copy the AI-generated JSON to the `config/family-data.json` file
-4. Check and adjust the generated data to ensure relationships are accurate and the format is correct
-
-This method can quickly convert unstructured family information into the JSON format required by the system, particularly suitable for large amounts of data.
-
-## Customization and Extension
-
-- Adjust the data file in `config/family-data.json` to update family information
-- Edit the `.env.local` file to change configuration and authentication methods
-
-## Deployment
-
-It is recommended to deploy your family tree project using the [Vercel platform](https://vercel.com/new):
-
-1. Push your code to GitHub/GitLab/Bitbucket
-2. Import your repository on Vercel
-3. Set environment variables
-4. Deploy
-
-## Related Services
-
-**[FateMaster.AI](https://www.fatemaster.ai)** - AI Chinese astrology website, providing intelligent fortune analysis services.
-
-## Contribution
-
-Pull Requests and Issues are welcome to improve this project.
-
-## License
-
-MIT
+Based on an open-source family tree by its original authors; see [LICENSE](./LICENSE).
+Set in Familjen Grotesk, under the [SIL Open Font License](./src/app/fonts/familjen-grotesk-LICENSE.txt).
