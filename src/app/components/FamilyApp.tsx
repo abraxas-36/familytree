@@ -1,12 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Changes, FamilyFile, FileKind, Person, Tree } from '@/types/family';
-import { deletePeople, EMPTY_PERSON, fileIdsOf, isFormer, parentsOf, partnersOf, savePerson, stepParentsOf } from '@/utils/family';
+import { deletePeople, EMPTY_PERSON, fileIdsOf, isFormer, parentsOf, partnersOf, peopleNamed, savePerson, stepParentsOf } from '@/utils/family';
 import { makePortrait, uploadFile } from '@/utils/files';
 import type { Store } from '@/utils/store';
 import ConfirmButton from './ConfirmButton';
 import FileDialog from './FileDialog';
+import NameTabs, { NameFilter } from './NameTabs';
 import PersonForm, { Draft } from './PersonForm';
 import PersonPanel, { Relative } from './PersonPanel';
 import SearchBox from './SearchBox';
@@ -33,6 +34,7 @@ const listNames = (names: string[]) => names.join(' and ');
 export default function FamilyApp({ store }: { store: Store }) {
   const [tree, setTree] = useState<Tree | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [filter, setFilter] = useState<NameFilter | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [openFile, setOpenFile] = useState<string | null>(null);
   const [message, setMessage] = useState('');
@@ -80,6 +82,13 @@ export default function FamilyApp({ store }: { store: Store }) {
     window.addEventListener('keydown', close);
     return () => window.removeEventListener('keydown', close);
   }, [draft, openFile, select]);
+
+  // Someone opened from outside the filter brings everyone back while they are open.
+  const shown = useMemo(() => {
+    const everyone = tree?.people ?? {};
+    const named = filter?.name ? peopleNamed(everyone, filter.kind, filter.name) : everyone;
+    return Object.keys(named).length && (!selected || !everyone[selected] || named[selected]) ? named : everyone;
+  }, [tree, filter, selected]);
 
   if (!tree) return <main className="centred"><p>{message || 'Loading the family…'}</p></main>;
 
@@ -219,13 +228,14 @@ export default function FamilyApp({ store }: { store: Store }) {
           <SearchBox people={people} onSelect={select} />
           {canEdit && !isEmpty && <button className="link" onClick={() => openForm('Add a person', {})}>Add person</button>}
         </div>
+        {!isEmpty && <NameTabs people={people} filter={filter} onChange={next => { select(null); setFilter(next); }} />}
         {isEmpty ? (
           <div className="empty">
             <h2>Start with yourself</h2>
             <p>Add one person, then grow the tree from them: parents, partners, children and siblings.</p>
             {canEdit && <button className="primary" onClick={() => openForm('Add the first person', {})}>Add the first person</button>}
           </div>
-        ) : <TreeCanvas people={people} selected={current} fileUrl={fileUrl} onSelect={select} />}
+        ) : <TreeCanvas people={shown} selected={current} fileUrl={fileUrl} onSelect={select} />}
         {canEdit && samples.length > 0 && (
           <div className="sample-note">
             Placeholder relatives. Open one to rename or remove them.

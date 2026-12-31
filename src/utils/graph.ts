@@ -1,6 +1,6 @@
 import type { FamilyTree } from '@benportner/js_family_tree';
 import type { People } from '@/types/family';
-import { childrenOf, descendantsOf, isFormer, parentsOf, partnersOf, petsOf, relationsOf, year } from './family';
+import { childrenOf, descendantsOf, homePetsOf, isFormer, ownerOf, parentsOf, partnersOf, kinOf, year } from './family';
 
 type Options = NonNullable<ConstructorParameters<typeof FamilyTree>[2]>;
 export type TreeNode = Parameters<FamilyTree['nodeClickHandler']>[0];
@@ -22,9 +22,10 @@ function joinOf(people: People, [a, b]: string[]): Join {
 
 /** The data js_family_tree reads: people linked through unions. It writes into these objects, so they are always new. */
 export function toGraph(people: People) {
-  const ids = Object.keys(people);
+  // Pets are drawn beside their owner instead, so they take no place among the generations.
+  const ids = Object.keys(people).filter(id => !ownerOf(people, id));
   const persons = Object.fromEntries(ids.map(id => [id, {
-    name: people[id].name, birthyear: Number(year(people[id].born)) || undefined, pet: !!people[id].kind,
+    name: people[id].name, birthyear: Number(year(people[id].born)) || undefined, pets: homePetsOf(people, id),
   }]));
   const unions: Record<string, { id: string; join: Join }> = {};
   const links: [string, string][] = [];
@@ -48,7 +49,7 @@ export function toGraph(people: People) {
   while (unseen.size) {
     const branch = new Set([[...unseen][0]]);
     for (const id of branch) {
-      [...parentsOf(people, id), ...partnersOf(people, id), ...descendantsOf(people, id), ...petsOf(people, id)].forEach(other => branch.add(other));
+      [...parentsOf(people, id), ...partnersOf(people, id), ...descendantsOf(people, id)].forEach(other => branch.add(other));
     }
     branch.forEach(id => unseen.delete(id));
     tops.push([...branch].find(id => !parentsOf(people, id).length) ?? [...branch][0]);
@@ -60,20 +61,17 @@ export function toGraph(people: People) {
   return { start: 'you' in people ? 'you' : ids[0], persons, unions, links };
 }
 
-/** The links to thicken while someone is open: the ones that join them to their direct relatives. */
+/** The links to thicken while someone is open: the ones that join two of their relatives, or a relative to them. */
 export function litLinks(people: People, id: string): (from: string, to: string) => boolean {
-  const relations = relationsOf(people, id);
-  const unions = new Set([...partnersOf(people, id)].map(partner => unionOf([id, partner])));
-  for (const person of [id, ...relations.keys()]) {
-    const role = relations.get(person) ?? '';
-    if (person === id || /sibling|child|pet/i.test(role)) unions.add(unionOf(parentsOf(people, person)));
-    if (role === 'Step-parent') {
-      partnersOf(people, person).filter(other => relations.get(other) === 'Parent').forEach(parent => unions.add(unionOf([person, parent])));
-    }
-  }
+  const kin = kinOf(people, id).set(id, '');
   return (from, to) => {
-    const [union, person] = from.startsWith('u:') ? [from, to] : [to, from];
-    return unions.has(union) && (person === id || relations.has(person));
+    const isDown = from.startsWith('u:');
+    const [union, person] = isDown ? [from, to] : [to, from];
+    if (!kin.has(person)) return false;
+    const parents = union.slice(2).split('+');
+    if (isDown) return parents.some(parent => kin.has(parent));
+    return parents.some(parent => parent !== person && kin.has(parent))
+      || Object.keys(people).some(child => kin.has(child) && !people[child].kind && unionOf(parentsOf(people, child)) === union);
   };
 }
 
@@ -168,12 +166,26 @@ export const keepCouplesTogether: NonNullable<Options['decross']> = layers => {
   }
 };
 
-export const RADIUS = 48;
-export const PET_RADIUS = 24;
-export const radiusOf = (node: TreeNode) => (node.isUnion ? 0 : (node.data as { pet?: boolean }).pet ? PET_RADIUS : RADIUS);
-/** From the middle of a circle to below its name. */
-export const BELOW_NAME = 98;
-const GAP = 44;
+export const RADIUS = 26;
+export const PET_RADIUS = 17;
+export const radiusOf = (node: TreeNode) => (node.isUnion ? 0 : RADIUS);
+/** Between the middles of two partners, and the extra room around a couple. */
+export const SPACE = 230;
+const MARGIN = 30;
+/** Pets stand beyond their owner's name, a little lower than the owner. */
+const PET = { x: 104, y: 30, next: 80, room: 60 };
+export const petPlace = (side: number, i: number) => ({ x: side * (PET.x + i * PET.next), y: PET.y });
+const petCount = (node: TreeNode) => (node.data as { pets?: string[] }).pets?.length ?? 0;
+const roomOn = (node: TreeNode, side: number, petSide: number) =>
+  (petCount(node) && side === petSide ? PET.x + (petCount(node) - 1) * PET.next + PET.room : SPACE / 2);
+
+/** Pets go on the side away from the partner. */
+export function petSideOf(node: TreeNode): number {
+  const mates = (node.visibleChildren as TreeNode[]).flatMap(union => union.visibleParents as TreeNode[]).filter(mate => mate !== node);
+  return mates.length && mates.every(mate => mate.x > node.x) ? -1 : 1;
+}
+/** How far someone and their pets reach to the left and right. */
+export const edgesOf = (node: TreeNode) => [node.x - roomOn(node, -1, petSideOf(node)), node.x + roomOn(node, 1, petSideOf(node))];
 
 /**
  * Places each generation from left to right. A couple all but touches, which is the least space the library accepts; a step-parent or former partner stands apart, joined by a line.
@@ -181,10 +193,16 @@ const GAP = 44;
  */
 export const placeTogether: NonNullable<Options['coord']> = layers => {
   const nodeOf = (spot: Spot) => (spot.data.role === 'node' ? spot.data.node.data as unknown as TreeNode : null);
-  const halfOf = (spot: Spot) => (nodeOf(spot)?.isPerson ? RADIUS : 6);
-  const areCouple = (a: Spot, b: Spot) => [...a.children()].some(union =>
-    [...union.parents()].includes(b) && !(nodeOf(union)?.data as { join?: Join } | undefined)?.join);
-  const apart = (a: Spot, b: Spot) => halfOf(a) + halfOf(b) + (areCouple(a, b) ? 2 : nodeOf(a)?.isPerson && nodeOf(b)?.isPerson ? GAP : 12);
+  const areMates = (a: Spot | undefined, b: Spot | undefined) => !!a && !!b && matesOf(a).includes(b);
+  const room = new Map<Spot, number[]>();
+  for (const layer of layers) {
+    layer.forEach((spot, i) => {
+      const node = nodeOf(spot);
+      const petSide = areMates(spot, layer[i + 1]) && !areMates(layer[i - 1], spot) ? -1 : 1;
+      room.set(spot, node?.isPerson ? [roomOn(node, -1, petSide), roomOn(node, 1, petSide)] : [6, 6]);
+    });
+  }
+  const apart = (a: Spot, b: Spot) => room.get(a)![1] + room.get(b)![0] + (areMates(a, b) ? 0 : MARGIN);
 
   // Partners move as one block, so whatever pulls on one of them moves both.
   const rows = layers.map(layer => {
@@ -192,7 +210,7 @@ export const placeTogether: NonNullable<Options['coord']> = layers => {
     layer.forEach((spot, i) => {
       const last = blocks[blocks.length - 1];
       const before = layer[i - 1];
-      if (before && matesOf(before).includes(spot)) last.push({ spot, offset: last[last.length - 1].offset + apart(before, spot) });
+      if (areMates(before, spot)) last.push({ spot, offset: last[last.length - 1].offset + apart(before, spot) });
       else blocks.push([{ spot, offset: 0 }]);
     });
     return blocks;
@@ -228,12 +246,14 @@ export const placeTogether: NonNullable<Options['coord']> = layers => {
   }
 
   const spots = layers.flat();
-  const left = Math.min(...spots.map(spot => x.get(spot)! - halfOf(spot)));
+  const left = Math.min(...spots.map(spot => x.get(spot)! - room.get(spot)![0]));
   spots.forEach(spot => { spot.x = x.get(spot)! - left; });
-  return Math.max(...spots.map(spot => spot.x + halfOf(spot)));
+  return Math.max(...spots.map(spot => spot.x + room.get(spot)![1]));
 };
 
-/** Children curve down from between their parents, clear of the names. */
+export const BELOW_NAME = 92;
+
+/** Partners are joined circle to circle. Children curve down from the middle of that line, clear of the names. */
 export function familyLine({ source, target }: Parameters<NonNullable<Options['linkPathFunction']>>[0]): string {
   const path = (x0: number, y0: number, straight: number, x1: number, y1: number) => {
     const y = y0 + straight;
@@ -246,7 +266,7 @@ export function familyLine({ source, target }: Parameters<NonNullable<Options['l
     const xs = parents.map(parent => parent.x);
     const y = Math.max(...parents.map(parent => parent.y));
     const alone = parents.length === 1;
-    return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: alone ? y + BELOW_NAME + 14 : y, drop: alone ? 0 : BELOW_NAME };
+    return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: alone ? y + BELOW_NAME : y, drop: alone ? 0 : BELOW_NAME };
   };
   // While people grow or fold away, the library passes bare points instead of people.
   const [from, to] = [source as TreeNode, target as TreeNode];

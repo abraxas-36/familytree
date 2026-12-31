@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import type { People, Person, WebLink } from '@/types/family';
-import { descendantsOf, initialOf, lifespan } from '@/utils/family';
+import { descendantsOf, firstNameOf, lastNameOf, lifespan } from '@/utils/family';
 import { PAW } from './TreeCanvas';
 
 /** What the form was opened for. personId is missing for someone new. */
@@ -21,17 +21,18 @@ interface Props {
   onCancel: () => void;
 }
 
-/** Someone as they are drawn on the tree: a photo, a paw or an initial. */
+/** Someone as they are drawn on the tree: a photo, a paw or an empty circle. */
 function Ring({ person, fileUrl }: { person: Person; fileUrl: Props['fileUrl'] }) {
   return (
-    <span className={`node ${person.kind ?? ''}`}>
+    <span className="node">
       {/* eslint-disable-next-line @next/next/no-img-element -- private files, already scaled down on upload */}
       {person.portrait ? <img src={fileUrl(person.portrait)} alt="" />
-        : !person.kind ? initialOf(person) : <svg viewBox="-20 -20 40 40" aria-hidden="true">{PAW.map(([cx, cy, rx, ry]) => <ellipse key={cx} {...{ cx, cy, rx, ry }} />)}</svg>}
+        : person.kind && <svg viewBox="-20 -20 40 40" aria-hidden="true">{PAW.map(([cx, cy, rx, ry]) => <ellipse key={cx} {...{ cx, cy, rx, ry }} />)}</svg>}
     </span>
   );
 }
 
+const fullName = (first: string, last: string) => (last ? `${first} ${last}` : first);
 const label = (person: Person) => [person.name, lifespan(person)].filter(Boolean).join(', ');
 
 export default function PersonForm({ people, draft, fileUrl, onDirty, onSave, onCancel }: Props) {
@@ -69,7 +70,8 @@ export default function PersonForm({ people, draft, fileUrl, onDirty, onSave, on
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setSaving(true);
-    await onSave({ ...person, name: person.name.trim() });
+    const last = lastNameOf(person).trim();
+    await onSave({ ...person, name: isPet ? person.name.trim() : fullName(firstNameOf(person).trim(), last), ...(!isPet && { lastName: last }) });
     setSaving(false);
   };
 
@@ -92,25 +94,30 @@ export default function PersonForm({ people, draft, fileUrl, onDirty, onSave, on
 
   const relative = (id: string) => <span className="kin" key={id}><Ring person={people[id]} fileUrl={fileUrl} />{people[id].name}</span>;
   const parents = person.parents.filter(id => people[id]);
-  const partner = person.partners.find(id => people[id] && !person.former.includes(id));
+  const beside = isPet ? parents[0] : person.partners.find(id => people[id] && !person.former.includes(id));
 
   return (
     <form className="person-form" onSubmit={submit}>
       <h2>{draft.heading}</h2>
       <div className={`place ${person.kind ?? ''}`}>
-        {parents.length > 0 && <><div className="couple">{parents.map(relative)}</div><i /></>}
+        {!isPet && parents.length > 0 && <><div className="couple">{parents.map(relative)}</div><i /></>}
         <div className="couple">
-          {partner && relative(partner)}
+          {beside && relative(beside)}
           <Ring person={person} fileUrl={fileUrl} />
         </div>
-        <input className="name-field" aria-label="Name" placeholder="Name" value={person.name} maxLength={200} autoComplete="off"
-          required pattern=".*\S.*" autoFocus onChange={event => change({ name: event.target.value })} />
+        <div className="names">
+          <input className="name-field" aria-label={isPet ? 'Name' : 'First name'} placeholder={isPet ? 'Name' : 'First name'}
+            value={isPet ? person.name : firstNameOf(person)} maxLength={100} autoComplete="off" required pattern=".*\S.*" autoFocus
+            onChange={event => change(isPet ? { name: event.target.value } : { name: fullName(event.target.value, lastNameOf(person)), lastName: lastNameOf(person) })} />
+          {!isPet && <input className="name-field" aria-label="Last name" placeholder="Last name" value={lastNameOf(person)} maxLength={100} autoComplete="off"
+            onChange={event => change({ name: fullName(firstNameOf(person), event.target.value), lastName: event.target.value })} />}
+        </div>
         {draft.childId && people[draft.childId] && <><i />{relative(draft.childId)}</>}
       </div>
       {text('born', 'Born', isPet ? '2019 or May 2019' : '1932 or 12 May 1932')}
       {text('died', 'Died', 'Leave blank if living')}
       {!isPet && text('birthplace', 'Birthplace')}
-      {!isPet && text('birthName', 'Name at birth', 'If different')}
+      {!isPet && text('birthName', 'Maiden name', 'Last name at birth, if different')}
       <label className="row">
         Story
         <textarea value={person.notes} rows={2} maxLength={20000} onChange={event => change({ notes: event.target.value })} />

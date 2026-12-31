@@ -44,49 +44,52 @@ option { color: #000; background: #fff; }
 .centred form { display: grid; gap: 14px; width: min(300px, 80vw); text-align: left; }
 
 /* Tree: drawn by js_family_tree as circles, lines and labels */
-main::before { content: ''; position: absolute; z-index: 4; inset: 0 0 auto; height: 72px; background: var(--paper); }
-main h1 { position: absolute; z-index: 5; top: 14px; left: 24px; font-size: 44px; line-height: 1; letter-spacing: -.045em; pointer-events: none; }
-.tree, .svg-container { height: 100%; }
+main h1 { position: absolute; z-index: 5; top: 20px; left: 24px; pointer-events: none; }
+.tree { position: absolute; inset: 116px 0 0; }
+.tree > div { height: 100%; }
 .svg-container svg { display: block; width: 100%; height: 100%; cursor: grab; user-select: none; -webkit-user-select: none; }
 .svg-container svg:active { cursor: grabbing; }
 .svg-container path { fill: none; stroke: var(--ink); stroke-width: 2px; transition: stroke-width .3s, stroke .3s; }
 .svg-container path[data-join=step] { stroke-dasharray: 7 6; }
-.svg-container path[data-join=former] { stroke-dasharray: 2 6; }
-.svg-container path[data-join=pet] { stroke-width: 3px; stroke-linecap: round; stroke-dasharray: 0 7; }
+.svg-container path[data-join=former] { stroke-dasharray: 2 8; }
+/* A pet: a smaller circle beside its owner, on a dotted line */
+.svg-container .pet { overflow: visible; }
+.svg-container .leash { stroke: var(--ink); stroke-width: 3px; stroke-linecap: round; stroke-dasharray: 0 7; }
+.svg-container .leash[data-state=faded] { stroke: var(--hair); }
+.svg-container .paw { fill: var(--ink); stroke: none; pointer-events: none; }
+.svg-container [data-state=faded] > .paw { fill: var(--hair); }
+.svg-container [data-state=open] > .paw { fill: var(--paper); }
 .svg-container [data-person] { cursor: pointer; outline: none; }
-.svg-container circle { fill: var(--ink); stroke: var(--ink); stroke-width: 0; transition: fill .3s, stroke .3s, stroke-width .3s; }
-.svg-container [data-kind=pet] circle { fill: var(--paper); stroke-width: 2px; }
-/* A grey halo: has relatives folded away */
-.svg-container .extendable { stroke: #bdbdbd; stroke-width: 12px; paint-order: stroke; }
-.svg-container image { filter: grayscale(1) contrast(1.08); pointer-events: none; transition: opacity .3s; }
-.svg-container text { text-anchor: middle; font-size: 13px; fill: var(--soft); transition: fill .3s; }
-.svg-container .initial { font-size: 42px; font-weight: 500; letter-spacing: -.02em; fill: var(--paper); pointer-events: none; }
-.svg-container .paw { fill: var(--ink); pointer-events: none; transition: fill .3s; }
+.svg-container circle { fill: var(--paper); stroke: var(--ink); stroke-width: 2.5px; transition: fill .25s, stroke .25s, stroke-width .25s; }
+/* Solid: has relatives folded away */
+.svg-container .extendable { fill: var(--ink); }
+.svg-container [data-person]:is(:hover, :focus-visible) > circle { stroke-width: 6px; }
+.svg-container image { filter: grayscale(1) contrast(1.08); pointer-events: none; }
+.svg-container text { text-anchor: middle; font-size: 13px; fill: var(--soft); paint-order: stroke; stroke: var(--paper); stroke-width: 7px; stroke-linejoin: round; }
 .svg-container .name { font-size: 16px; font-weight: 600; fill: var(--ink); }
-.svg-container .last { font-weight: 400; }
-.svg-container [data-person]:is(:hover, :focus-visible) .name { text-decoration: underline; text-underline-offset: 3px; }
-.svg-container [data-person]:focus-visible circle { stroke: #8a8a8a; stroke-width: 6px; }
 
-.svg-container path[data-state=lit] { stroke-width: 4px; }
-.svg-container path[data-state=faded] { stroke: var(--hair); }
-.svg-container [data-state=lit] tspan { fill: var(--ink); }
-.svg-container [data-state=faded] circle { fill: #ececec; stroke: var(--hair); }
-.svg-container [data-state=faded] :is(tspan, .initial) { fill: #8a8a8a; }
-.svg-container [data-state=faded] .paw { fill: #bdbdbd; }
-.svg-container [data-state=faded] image { opacity: .3; }
-/* The open person is the negative of everyone else */
-.svg-container [data-state=open] circle { r: 44px; fill: var(--paper); stroke: var(--ink); stroke-width: 8px; }
-.svg-container [data-state=open] .initial { fill: var(--ink); }
-.svg-container [data-kind=pet][data-state=open] circle { r: 22px; fill: var(--ink); stroke-width: 4px; }
-.svg-container [data-state=open] .paw { fill: var(--paper); }
-.svg-container [data-state=open] image { transform: scale(.84); }
-.svg-container [data-state=open] tspan { fill: var(--paper); }
+.svg-container path[data-state=lit] { stroke-width: 5px; }
+.svg-container path[data-state=faded], .svg-container [data-state=faded] > circle { stroke: var(--hair); }
+.svg-container [data-state=faded] > .extendable { fill: var(--hair); }
+.svg-container [data-state=faded] > image { opacity: .25; }
+.svg-container [data-state=faded] > text tspan { fill: #8a8a8a; }
+.svg-container [data-state=lit] > text tspan { fill: var(--ink); }
+.svg-container [data-state=open] > circle { fill: var(--ink); stroke-width: 6px; }
+.svg-container [data-state=open] > .node-label { stroke: none; }
+.svg-container [data-state=open] > text tspan { fill: var(--paper); }
 .name-bar { fill: var(--ink); }
 .svg-container [data-state=hidden], .tooltip { display: none; }
 @media (prefers-reduced-motion: reduce) { .svg-container * { transition: none; } }
 
 .toolbar { position: absolute; z-index: 5; top: 16px; right: 24px; display: flex; gap: 24px; align-items: center; }
 .toolbar > .link { background: var(--paper); }
+/* Names to filter by. A long list scrolls sideways */
+.name-tabs { position: absolute; z-index: 3; top: 68px; left: 0; right: 0; padding: 0 24px; display: flex; gap: 20px; overflow-x: auto; scrollbar-width: none; }
+.name-tabs button { flex: none; min-height: 44px; padding: 0; border: 0; color: var(--soft); }
+.name-tabs button:hover { background: none; color: var(--ink); }
+.name-tabs button[aria-pressed=true] { color: var(--ink); font-weight: 600; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
+.names-found { flex: none; display: flex; align-items: center; gap: 20px; padding-left: 20px; }
+.names-found::before { content: ''; height: 20px; border-left: 1px solid var(--soft); }
 .search { position: relative; width: 200px; background: var(--paper); border-bottom: 1.5px solid var(--ink); }
 .search:focus-within { box-shadow: 0 1.5px var(--ink); }
 .search input { border: 0; padding: 0; height: 44px; outline: 0; }
@@ -165,21 +168,20 @@ aside:has(.person-form) { padding: 40px 48px 0; }
 .person-form h2 { font-size: 18px; letter-spacing: 0; margin: 0 0 36px; }
 .place { display: grid; justify-items: center; margin-bottom: 44px; }
 .place i { width: 0; height: 32px; border-left: 2px solid; }
-.place.pet i { border-left: 3px dotted; }
-.couple { position: relative; display: flex; align-items: flex-start; justify-content: center; gap: 2px; max-width: 100%; }
-.kin { display: grid; justify-items: center; gap: 6px; width: 72px; font-size: 14px; line-height: 1.2; text-align: center; overflow-wrap: anywhere; color: var(--soft); }
-.node { flex: none; display: grid; place-items: center; width: 96px; height: 96px; border-radius: 50%; overflow: hidden; background: var(--ink); color: var(--paper); font-size: 42px; font-weight: 500; line-height: 1; }
-.node.pet { background: none; border: 2px solid var(--ink); }
-.node:not(:has(*)) { padding-bottom: .12em; }
-.node > * { display: block; width: 100%; height: 100%; object-fit: cover; filter: grayscale(1); fill: var(--ink); }
-.kin .node { width: 72px; height: 72px; font-size: 32px; }
-/* The line down to a child starts between the two parents */
-.couple:has(.kin + .kin)::after { content: ''; position: absolute; top: 36px; bottom: 0; left: calc(50% - 1px); border-left: 2px solid; }
-.pet .couple:has(.kin + .kin)::after { border-left: 3px dotted; }
-/* A partner stands to the left with their name beside them, so the new circle stays above its name */
-.couple:has(> .node) > .kin { position: absolute; top: 22px; right: calc(100% + 2px); display: flex; flex-direction: row-reverse; align-items: center; width: max-content; max-width: 124px; }
-.couple:has(> .node) > .kin .node { width: 52px; height: 52px; font-size: 24px; }
-.name-field { margin-top: 16px; padding: 4px 0; border: 0; font-size: 34px; font-weight: 600; line-height: 1.15; letter-spacing: -.02em; text-align: center; outline: 0; }
+.couple { position: relative; display: flex; align-items: flex-start; justify-content: center; max-width: 100%; }
+.kin { display: grid; justify-items: center; gap: 4px; width: 116px; font-size: 14px; line-height: 1.2; text-align: center; overflow-wrap: anywhere; color: var(--soft); }
+.node { position: relative; flex: none; display: block; width: 88px; height: 88px; border: 3px solid var(--ink); border-radius: 50%; }
+.node > * { display: block; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; filter: grayscale(1); fill: var(--ink); }
+.kin .node { width: 48px; height: 48px; border-width: 2px; }
+/* The line that joins a couple, from the edge of one circle to the next */
+.couple > * + .kin .node::before { content: ''; position: absolute; top: 21px; right: calc(100% + 2px); width: 68px; border-top: 2px solid var(--ink); }
+.couple:has(.kin + .kin)::after { content: ''; position: absolute; top: 24px; bottom: 0; left: calc(50% - 1px); border-left: 2px solid; }
+/* A partner stands to the left, so the new circle stays above its name */
+.couple:has(> .node) > .kin { position: absolute; top: 20px; right: calc(100% + 8px); }
+.kin + .node::before { content: ''; position: absolute; top: 40px; right: calc(100% + 3px); width: 42px; border-top: 2px solid var(--ink); }
+.pet .kin + .node::before { border-top: 3px dotted; }
+.names { display: flex; gap: 16px; width: 100%; margin-top: 16px; }
+.name-field { flex: 1; padding: 4px 0; border: 0; font-size: 26px; font-weight: 600; line-height: 1.15; letter-spacing: -.02em; text-align: center; outline: 0; }
 .name-field:focus { box-shadow: 0 2px var(--ink); }
 .person-form .row { display: grid; grid-template-columns: 110px minmax(0, 1fr); align-items: baseline; margin: 0; font-size: 16px; color: var(--soft); border-bottom: 1px solid var(--hair); }
 .row > :is(input, select, textarea) { margin: 0; min-height: 56px; padding: 16px 0; border: 0; outline: 0; color: var(--ink); }
@@ -209,14 +211,15 @@ dialog form { display: grid; grid-template-columns: 2fr 1fr auto; gap: 0 12px; a
   aside { width: auto; height: 64dvh; padding: 8px 20px 40px; }
   aside:has(.person-form) { padding: 24px 24px 0; }
   .person-form .actions { padding: 16px 0 24px; }
-  main::before { height: 100px; }
   main h1 { font-size: 22px; top: 62px; left: 20px; }
+  .tree { inset: 140px 0 0; }
+  .name-tabs { top: 92px; padding: 0 20px; }
   .toolbar { left: 20px; top: 8px; }
   .search { flex: 1; width: auto; }
   .sample-note { left: 20px; right: 20px; bottom: 60px; }
   .sample-note .link { flex: none; }
-  .app:has(aside) main::before { display: none; }
-  .app:has(aside) :is(h1, .toolbar, .sample-note) { display: none; }
+  .app:has(aside) .tree { inset: 0; }
+  .app:has(aside) :is(h1, .toolbar, .name-tabs, .sample-note) { display: none; }
   .details { padding-inline: 20px 68px; }
   .cover { height: calc(100% - 110px); }
   dialog form { grid-template-columns: 1fr; }

@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { People, Person, Tree } from '../src/types/family';
-import { applyChanges, deletePeople, EMPTY_PERSON, partnersOf, relationsOf, savePerson, webAddress, searchPeople, siblingsOf } from '../src/utils/family';
-import { keepCouplesTogether, litLinks, placeTogether, RADIUS, toGraph } from '../src/utils/graph';
+import { applyChanges, deletePeople, EMPTY_PERSON, firstNameOf, kinOf, lastNameOf, namesIn, peopleNamed, partnersOf, relationsOf, savePerson, webAddress, searchPeople, siblingsOf } from '../src/utils/family';
+import { keepCouplesTogether, litLinks, placeTogether, SPACE, toGraph } from '../src/utils/graph';
 
 const sample: Tree = JSON.parse(readFileSync('config/sample-family.json', 'utf8'));
 const person = (part: Partial<Person>): Person => ({ ...EMPTY_PERSON, name: 'x', ...part });
@@ -78,10 +78,10 @@ test('partners stand side by side and no lines cross', () => {
 
   placeTogether(layers as unknown as Layers, () => 0);
   const between = (a: string, b: string) => Math.round(Math.abs(spotOf(a).x - spotOf(b).x));
-  assert.equal(between('father', 'mother'), RADIUS * 2 + 2);
-  assert.ok(between('mothers-father', 'mothers-step-parent') > RADIUS * 2 + 20);
+  assert.equal(between('father', 'mother'), SPACE);
+  assert.equal(between('mothers-father', 'mothers-step-parent'), SPACE);
   for (const layer of layers.filter(each => !each[0].id.startsWith('u:'))) {
-    layer.slice(1).forEach((spot, i) => assert.ok(spot.x - layer[i].x > RADIUS * 2));
+    layer.slice(1).forEach((spot, i) => assert.ok(spot.x - layer[i].x >= SPACE - .01));
   }
 });
 
@@ -91,6 +91,9 @@ test('pets belong to their owners without becoming children or siblings', () => 
   assert.equal(relationsOf(people, 'you').get('rex'), undefined);
   assert.deepEqual([...relationsOf(people, 'rex').values()], ['Owner', 'Owner']);
   assert.ok(connected(people));
+  assert.ok(!toGraph(people).persons.rex);
+  assert.deepEqual(toGraph(people).persons.mother.pets, ['rex']);
+  assert.ok(toGraph(applyChanges(people, deletePeople(people, ['mother', 'father']))).persons.rex, 'a pet without owners keeps a place of its own');
 });
 
 test('only web addresses become links', () => {
@@ -121,4 +124,31 @@ test('a new parent is attached to the child', () => {
 test('search finds names first', () => {
   const people = { a: person({ name: 'Bo', notes: 'met Ann' }), b: person({ name: 'Ann' }) };
   assert.deepEqual(searchPeople(people, 'ann'), ['b', 'a']);
+});
+
+test('the whole family line is lit: ancestors and their descendants, but not a partner’s parents', () => {
+  const people = { ...sample.people, great: person({}), 'mothers-father': { ...sample.people['mothers-father'], parents: ['great'] } };
+  const kin = kinOf(people, 'you');
+  assert.equal(kin.get('mothers-father'), 'Grandparent');
+  assert.equal(kin.get('great'), 'Great-grandparent');
+  assert.equal(kin.get('aunt'), 'Aunt or uncle');
+  assert.equal(kin.get('cousin'), 'Cousin');
+  assert.equal(kinOf(people, 'great').get('you'), 'Great-grandchild');
+  assert.equal(kinOf(people, 'aunt').get('you'), 'Niece or nephew');
+  assert.equal(kinOf(people, 'mother').get('fathers-father'), undefined);
+  assert.ok(litLinks(people, 'you')('great', 'u:great') && litLinks(people, 'you')('u:great', 'mothers-father'));
+});
+
+test('names split into first and last, and filter the tree without cutting anyone loose', () => {
+  const people = {
+    a: person({ name: 'Mary Ann Smith', birthName: 'Ada Berg' }), b: person({ name: 'Jan van Dyk', lastName: 'van Dyk', parents: ['a'] }),
+    c: person({ name: 'Bo' }), d: person({ name: 'Al Smith', parents: ['b'] }), rex: person({ name: 'Rex Two', kind: 'pet', parents: ['d'] }),
+  };
+  assert.deepEqual([firstNameOf(people.a), lastNameOf(people.a)], ['Mary Ann', 'Smith']);
+  assert.deepEqual([firstNameOf(people.b), lastNameOf(people.b)], ['Jan', 'van Dyk']);
+  assert.deepEqual([firstNameOf(people.c), lastNameOf(people.c)], ['Bo', '']);
+  assert.deepEqual([namesIn(people, 'last'), namesIn(people, 'maiden')], [['Smith', 'van Dyk'], ['Berg']]);
+  const smiths = peopleNamed(people, 'last', 'Smith');
+  assert.deepEqual(Object.keys(smiths), ['a', 'd', 'rex']);
+  assert.ok(connected(smiths));
 });

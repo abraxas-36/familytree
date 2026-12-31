@@ -25,7 +25,26 @@ export function lifespan({ born, died }: Person): string {
   return to ? `d. ${to}` : '';
 }
 
-export const initialOf = (person: Person) => [...person.name.trim()][0]?.toUpperCase() ?? '';
+const lastWord = (name: string) => name.trim().split(/\s+/).slice(1).pop() ?? '';
+
+/** People saved before the form had two name fields have only a full name, whose last word is the last name. */
+export const lastNameOf = (person: Person) => person.lastName ?? (person.kind || person.sample ? '' : lastWord(person.name));
+export const firstNameOf = (person: Person) => {
+  const last = lastNameOf(person);
+  return last ? person.name.slice(0, -last.length - 1) : person.name;
+};
+/** The name at birth can be a full name or only the last name. */
+export const maidenNameOf = (person: Person) => (person.sample ? '' : lastWord(person.birthName) || person.birthName.trim());
+
+export type NameKind = 'last' | 'maiden';
+const nameFor = (person: Person, kind: NameKind) => (kind === 'last' ? lastNameOf(person) : maidenNameOf(person));
+
+export const namesIn = (people: People, kind: NameKind) =>
+  [...new Set(Object.values(people).map(person => nameFor(person, kind)).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+
+/** Only the people with this name, and their pets. */
+export const peopleNamed = (people: People, kind: NameKind, name: string): People =>
+  Object.fromEntries(Object.entries(people).filter(([id, person]) => nameFor(people[ownerOf(people, id) ?? ''] ?? person, kind) === name));
 
 export const byBirth = (people: People) => (a: string, b: string) =>
   (Number(year(people[a].born)) || 9999) - (Number(year(people[b].born)) || 9999) || (a < b ? -1 : 1);
@@ -39,6 +58,11 @@ const belongingTo = (people: People, id: string, kind?: 'pet') =>
 export const childrenOf = (people: People, id: string) => belongingTo(people, id);
 
 export const petsOf = (people: People, id: string) => belongingTo(people, id, 'pet');
+
+/** The person a pet is drawn beside: the first of its owners. */
+export const ownerOf = (people: People, id: string): string | undefined => (people[id].kind ? parentsOf(people, id)[0] : undefined);
+
+export const homePetsOf = (people: People, id: string) => petsOf(people, id).filter(pet => ownerOf(people, pet) === id);
 
 export const partnersOf = (people: People, id: string) =>
   Object.keys(people).filter(other =>
@@ -110,6 +134,31 @@ export function relationsOf(people: People, id: string): Map<string, string> {
   add('Step-sibling', stepParents.flatMap(other => childrenOf(people, other)));
   add('Stepchild', partners.flatMap(other => childrenOf(people, other)));
   return relations;
+}
+
+/** Someone's whole family line: everyone in relationsOf(), all their ancestors, everyone descended from those, and their pets. */
+export function kinOf(people: People, id: string): Map<string, string> {
+  const kin = relationsOf(people, id);
+  if (people[id].kind) return kin;
+  /** Everyone reached step by step, with the fewest steps to each. */
+  const stepsFrom = (start: string, next: (id: string) => string[]) => {
+    const steps = new Map([[start, 0]]);
+    for (const [at, count] of steps) next(at).forEach(other => { if (!steps.has(other)) steps.set(other, count + 1); });
+    return steps;
+  };
+  const great = (count: number) => 'Great-'.repeat(Math.max(0, count));
+  const label = (up: number, down: number) => {
+    const word = !down ? 'grandparent' : !up ? 'grandchild' : down === 1 ? 'aunt or uncle' : up === 1 ? 'niece or nephew' : 'cousin';
+    const role = great(word === 'cousin' ? 0 : up + down - (up && down ? 3 : 2)) + word;
+    return role[0].toUpperCase() + role.slice(1).toLowerCase();
+  };
+  for (const [ancestor, up] of stepsFrom(id, x => parentsOf(people, x))) {
+    for (const [other, down] of stepsFrom(ancestor, x => childrenOf(people, x))) {
+      if (other !== id && !kin.has(other)) kin.set(other, label(up, down));
+    }
+  }
+  [...kin.keys()].flatMap(other => petsOf(people, other)).forEach(pet => { if (!kin.has(pet)) kin.set(pet, 'Family pet'); });
+  return kin;
 }
 
 /** Saves one person. Links to partners are rewritten so that only this person's side holds them. */

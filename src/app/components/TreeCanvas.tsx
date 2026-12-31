@@ -1,8 +1,11 @@
 import type { FamilyTree } from '@benportner/js_family_tree';
 import { KeyboardEvent, MouseEvent, useCallback, useEffect, useRef, useState } from 'react';
 import type { People } from '@/types/family';
-import { initialOf, lifespan, relationsOf } from '@/utils/family';
-import { BELOW_NAME, familyLine, JOIN, type Join, keepCouplesTogether, litLinks, placeTogether, RADIUS, radiusOf, toGraph, type TreeNode } from '@/utils/graph';
+import { homePetsOf, kinOf, lifespan, ownerOf, relationsOf } from '@/utils/family';
+import {
+  BELOW_NAME, edgesOf, familyLine, JOIN, type Join, keepCouplesTogether, litLinks, PET_RADIUS, petPlace, petSideOf, placeTogether, RADIUS, radiusOf, toGraph,
+  type TreeNode,
+} from '@/utils/graph';
 
 interface Props {
   people: People;
@@ -17,12 +20,9 @@ interface View {
   svg: { transition(): { duration(ms: number): unknown }; node(): SVGSVGElement & { __zoom: Transform } };
   zoom: { scaleBy(on: unknown, k: number): void; transform(on: unknown, to: Transform): void };
 }
-interface Drawn { source?: TreeNode; target?: TreeNode; data: { id: string; join?: Join; pet?: boolean; type: 'person' | 'union' } }
+interface Drawn { source?: TreeNode; target?: TreeNode; data: { id: string; join?: Join; type: 'person' | 'union' } }
 
-const LINE = 17;
-const NAME_SIZE = 16;
-/** The widest a name can be beside a partner's. */
-const MOST = RADIUS * 2 - 10;
+const LINE = 16;
 /** The pads of a paw: x, y, width and height. Not one path, because the library takes every path it finds for a line. */
 export const PAW = [[0, 4.5, 5.8, 4.8], [-7.6, -1.3, 2.2, 2.9], [-2.9, -5.8, 2.2, 3], [2.9, -5.8, 2.2, 3], [7.6, -1.3, 2.2, 2.9]];
 const NOTHING = { start: '', persons: {}, unions: {}, links: [] };
@@ -65,57 +65,70 @@ function unfoldAll(tree: FamilyTree) {
 /** Dresses what the library drew: photo or initials, name, dates, and how each person relates to the open one. */
 function dress(tree: FamilyTree, people: People, selected: string | null, fileUrl: (id: string) => string) {
   const open = selected && people[selected] ? selected : null;
-  const relations = open ? relationsOf(people, open) : null;
+  const relations = open ? kinOf(people, open) : null;
   const isLit = open ? litLinks(people, open) : null;
+  const stateOf = (id: string) => (!open ? '' : id === open ? 'open' : relations!.has(id) ? 'lit' : 'faded');
+
+  const dressOne = (element: SVGElement, id: string, radius: number) => {
+    const person = people[id];
+    const role = relations?.get(id) ?? '';
+    element.dataset.person = id;
+    element.dataset.state = stateOf(id);
+    element.setAttribute('role', 'button');
+    element.setAttribute('tabindex', '0');
+    element.setAttribute('aria-pressed', String(id === open));
+    element.setAttribute('aria-label', [person.name, role].filter(Boolean).join(', '));
+
+    element.querySelectorAll('image, .paw, .name-bar').forEach(old => old.remove());
+    if (person.portrait) {
+      element.querySelector('circle')!.after(svgElement('image', {
+        href: fileUrl(person.portrait), x: -radius, y: -radius, width: radius * 2, height: radius * 2, preserveAspectRatio: 'xMidYMid slice',
+        style: `clip-path: circle(${radius - 2}px)`,
+      }));
+    } else if (person.kind) {
+      element.querySelector('circle')!.after(...PAW.map(([cx, cy, rx, ry]) => svgElement('ellipse', { class: 'paw', cx, cy, rx, ry })));
+    }
+
+    // Names longer than one line break at the space nearest the middle.
+    const middle = person.name.length / 2;
+    const spaces = [...person.name.matchAll(/\s/g)].map(match => match.index).sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle));
+    const lines = person.name.length > (person.kind ? 9 : 16) && spaces.length ? [person.name.slice(0, spaces[0]), person.name.slice(spaces[0] + 1)] : [person.name];
+    const label = element.querySelector<SVGTextElement>('.node-label')!;
+    label.replaceChildren(
+      ...lines.map((line, i) => svgElement('tspan', { x: 0, y: radius + 24 + i * LINE, class: 'name' }, line)),
+      ...[role || lifespan(person)].filter(Boolean).map(line => svgElement('tspan', { x: 0, y: radius + 26 + lines.length * LINE }, line)),
+    );
+    if (id === open) {
+      const { x, y, width, height } = label.getBBox();
+      label.before(svgElement('rect', { class: 'name-bar', x: x - 8, y: y - 5, width: width + 16, height: height + 10 }));
+    }
+  };
+
   for (const element of tree.renderer.container.querySelectorAll<SVGElement>('svg > g > *')) {
     const { source, target, data } = drawnAs(element);
     if (source && target) {
       const [from, to] = [source.data.id, target.data.id];
       element.dataset.state = from === JOIN ? 'hidden' : !isLit ? '' : isLit(from, to) ? 'lit' : 'faded';
-      element.dataset.join = (target.data as Drawn['data']).pet ? 'pet' : (target.data as Drawn['data']).join ?? '';
+      element.dataset.join = (target.data as Drawn['data']).join ?? '';
       continue;
     }
-    const person = people[data.id];
-    if (data.type === 'union' || !person) continue;
-    const role = relations?.get(data.id) ?? '';
-    const radius = radiusOf(drawnAs(element) as unknown as TreeNode);
-    element.dataset.person = data.id;
-    element.dataset.kind = person.kind ?? 'person';
-    element.dataset.state = !open ? '' : data.id === open ? 'open' : role ? 'lit' : 'faded';
-    element.setAttribute('role', 'button');
-    element.setAttribute('tabindex', '0');
-    element.setAttribute('aria-pressed', String(data.id === open));
-    element.setAttribute('aria-label', [person.name, role].filter(Boolean).join(', '));
+    if (data.type === 'union' || !people[data.id]) continue;
+    dressOne(element, data.id, RADIUS);
 
-    element.querySelectorAll('image, .paw, .initial, .name-bar').forEach(old => old.remove());
-    if (person.portrait) {
-      element.querySelector('circle')!.after(svgElement('image', {
-        href: fileUrl(person.portrait), x: -radius, y: -radius, width: radius * 2, height: radius * 2, preserveAspectRatio: 'xMidYMid slice',
-        style: `clip-path: circle(${radius}px)`,
-      }));
-    } else if (person.kind) {
-      element.querySelector('circle')!.after(...PAW.map(([cx, cy, rx, ry]) => svgElement('ellipse', { class: 'paw', cx, cy, rx, ry })));
-    } else {
-      element.querySelector('circle')!.after(svgElement('text', { class: 'initial', y: 15 }, initialOf(person)));
-    }
-
-    // The surname has its own line, so that partners' names fit side by side.
-    const words = person.name.trim().split(/\s+/);
-    const given = words.slice(0, -1).join(' ');
-    const lines = [...(given.length < 11 ? [given] : words.slice(0, -1)), words[words.length - 1]].filter(Boolean);
-    const label = element.querySelector<SVGTextElement>('.node-label')!;
-    label.replaceChildren(
-      ...lines.map((line, i) => svgElement('tspan', { x: 0, y: radius + 21 + i * LINE, class: i && i === lines.length - 1 ? 'name last' : 'name' }, line)),
-      ...[role || lifespan(person)].filter(Boolean).map(line => svgElement('tspan', { x: 0, y: radius + 22 + lines.length * LINE }, line)),
-    );
-    for (const line of label.querySelectorAll<SVGTSpanElement>('.name')) {
-      const width = line.getComputedTextLength();
-      if (width > MOST) line.style.fontSize = `${NAME_SIZE * MOST / width}px`;
-    }
-    if (data.id === open) {
-      const { x, y, width, height } = label.getBBox();
-      label.before(svgElement('rect', { class: 'name-bar', x: x - 7, y: y - 4, width: width + 14, height: height + 8 }));
-    }
+    element.querySelectorAll('.pet, .leash').forEach(old => old.remove());
+    const node = drawnAs(element) as unknown as TreeNode;
+    homePetsOf(people, data.id).forEach((pet, i) => {
+      const { x, y } = petPlace(petSideOf(node), i);
+      const from = i ? petPlace(petSideOf(node), i - 1) : { x: 0, y: 0 };
+      // Not a group, because the library takes every group for a person.
+      const drawn = svgElement('svg', { class: 'pet', x, y });
+      drawn.append(svgElement('circle', { r: PET_RADIUS }), svgElement('text', { class: 'node-label' }));
+      const leash = svgElement('line', { class: 'leash', x1: from.x, y1: from.y, x2: x, y2: y });
+      leash.dataset.state = stateOf(pet);
+      element.prepend(leash);
+      element.append(drawn);
+      dressOne(drawn, pet, PET_RADIUS);
+    });
   }
 }
 
@@ -135,7 +148,8 @@ export default function TreeCanvas({ people, selected, fileUrl, onSelect }: Prop
       setTree(new FamilyTree(NOTHING, container, {
         orientation: 'vertical',
         transitionDuration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 750,
-        nodeSize: node => (node.data.isPerson ? [RADIUS * 2, BELOW_NAME * 2] : [12, 14]),
+        // Only the least the library accepts: placeTogether decides the real distances.
+        nodeSize: node => (node.data.isPerson ? [100, 112] : [10, 112]),
         decross: keepCouplesTogether,
         coord: placeTogether,
         linkPathFunction: familyLine,
@@ -163,20 +177,20 @@ export default function TreeCanvas({ people, selected, fileUrl, onSelect }: Prop
   /** Shows all these people, or the area around one of them when names would get too small to read. */
   const frame = useCallback((shown: TreeNode[], middle: TreeNode, largest: number, smallest: number) => {
     const { width, height } = viewOf(tree!).svg.node().getBoundingClientRect();
-    const [left, right] = [Math.min(...shown.map(n => n.x)) - 80, Math.max(...shown.map(n => n.x)) + 80];
+    const [left, right] = [Math.min(...shown.map(n => edgesOf(n)[0])), Math.max(...shown.map(n => edgesOf(n)[1]))];
     const [top, bottom] = [Math.min(...shown.map(n => n.y)) - RADIUS, Math.max(...shown.map(n => n.y)) + BELOW_NAME];
-    // The title covers the top 88 pixels, and the buttons the lowest 56.
-    const [across, down] = [(width - 40) / (right - left), (height - 144) / (bottom - top)];
+    // Clear of the buttons in the lowest 56 pixels.
+    const [across, down] = [(width - 40) / (right - left), (height - 72) / (bottom - top)];
     const scale = Math.max(smallest, Math.min(largest, across, down));
     move(scale,
       scale > across ? middle.x : (left + right) / 2,
-      scale > down ? Math.max(middle.y, top + (height / 2 - 88) / scale) : (top + bottom) / 2 - 16 / scale);
+      scale > down ? Math.max(middle.y, top + (height / 2 - 16) / scale) : (top + bottom) / 2 + 20 / scale);
   }, [tree, move]);
   const fit = useCallback((smallest = 0) => {
     if (tree!.root) frame(nodesOf(tree!).filter(node => node.data.visible), tree!.root as TreeNode, 1.25, smallest);
   }, [tree, frame]);
 
-  const nodeOf = useCallback((id: string | null) => nodesOf(tree!).find(node => node.data.id === id), [tree]);
+  const nodeOf = useCallback((id: string | null) => nodesOf(tree!).find(node => node.data.id === (people[id ?? ''] && ownerOf(people, id!) || id)), [tree, people]);
   const showFold = useCallback(() => {
     const node = nodeOf(selected);
     setFold(!node ? '' : node.extendable ? 'Unfold' : node.insertedNodes.length ? 'Fold' : '');
@@ -194,9 +208,9 @@ export default function TreeCanvas({ people, selected, fileUrl, onSelect }: Prop
     dress(tree, people, selected, fileUrl);
     showFold();
     if (node) {
-      const relations = relationsOf(people, node.data.id);
+      const relations = kinOf(people, selected!);
       const near = nodesOf(tree).filter(other => other === node || (other.data.visible && relations.has(other.data.id)));
-      frame(near, node, Math.max(.6, viewOf(tree).svg.node().__zoom.k), .6);
+      frame(near, node, Math.max(.6, viewOf(tree).svg.node().__zoom.k), .5);
     } else fit(.6);
   }, [tree, people, selected, fileUrl, nodeOf, showFold, frame, fit]);
 

@@ -20,7 +20,10 @@ export interface WebLink {
 export interface Person {
   /** Missing for people. A pet's parents are its owners. */
   kind?: 'pet';
+  /** The full name. */
   name: string;
+  /** The end of the full name. Missing until someone saves it; read it through lastNameOf(). */
+  lastName?: string;
   birthName: string;
   /** Free text, because family dates are often partial: "1932", "June 1954". */
   born: string;
