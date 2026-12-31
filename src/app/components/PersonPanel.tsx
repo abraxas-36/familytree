@@ -3,6 +3,7 @@ import type { FamilyFile, FileKind, People } from '@/types/family';
 import { lifespan, parentsOf, relationsOf, webAddress } from '@/utils/family';
 import { acceptFor, isImage } from '@/utils/files';
 import ConfirmButton from './ConfirmButton';
+import Ring from './Ring';
 
 export type Relative = 'parent' | 'partner' | 'child' | 'sibling' | 'step-parent' | 'step-sibling' | 'pet';
 
@@ -46,7 +47,7 @@ export default function PersonPanel({ people, id, canEdit, fileUrl, onSelect, on
   const isPet = person.kind === 'pet';
   const links = (person.links ?? []).map(link => ({ ...link, address: webAddress(link.url) }));
   const facts: [string, string][] = [
-    ['Born', person.born], ['Died', person.died], ['Birthplace', person.birthplace], ['Name at birth', person.birthName],
+    ['Born', person.born], ['Died', person.died], ['Birthplace', person.birthplace], ['Maiden name', person.birthName],
   ];
 
   const choose = (kind: FileKind) => (event: ChangeEvent<HTMLInputElement>) => {
@@ -55,25 +56,44 @@ export default function PersonPanel({ people, id, canEdit, fileUrl, onSelect, on
   };
   return (
     <>
-      <button className="close" aria-label="Close" onClick={() => onSelect(null)}>×</button>
-      {person.portrait ? (
+      {person.portrait && (
         <div className="cover">
           {/* eslint-disable-next-line @next/next/no-img-element -- private files, already scaled down on upload */}
           <img src={fileUrl(person.portrait)} alt={`Portrait of ${person.name}`} draggable={false} />
         </div>
-      ) : canEdit && (
-        <label className="cover empty-cover">
-          <span className="ring">Add a photo</span>
-          <input className="hidden" type="file" accept={acceptFor('photo')} onChange={choose('photo')} />
-        </label>
       )}
       <div className="details">
+        {!person.portrait && (
+          <label className="no-photo">
+            <Ring person={person} fileUrl={fileUrl} />
+            {canEdit && <><span className="link">Add a photo</span><input className="hidden" type="file" accept={acceptFor('photo')} onChange={choose('photo')} /></>}
+          </label>
+        )}
         <h2>{person.name}</h2>
-        <p className="life">{[isPet && 'Pet', lifespan(person), person.birthplace].filter(Boolean).join(', ')}</p>
+        <p className="life">{[isPet && 'Pet', lifespan(person)].filter(Boolean).join(', ')}</p>
         {person.notes && <p className="story">{person.notes}</p>}
         <dl>
           {facts.filter(([, value]) => value).map(([title, value]) => <div key={title}><dt>{title}</dt><dd>{value}</dd></div>)}
         </dl>
+        <section>
+          <h3>{isPet ? 'Family' : 'Family and pets'}</h3>
+          <ul>
+            {relations.map(([other, role]) => (
+              <li key={other}>
+                <button onClick={() => onSelect(other)}><Ring person={people[other]} fileUrl={fileUrl} /><b>{people[other].name}</b><small>{role}</small></button>
+              </li>
+            ))}
+          </ul>
+          {canEdit && !isPet && (
+            <details key={id}>
+              <summary>Add a relative</summary>
+              <div className="choices">
+                {addable.filter(([, , possible]) => possible)
+                  .map(([relative, title]) => <button key={relative} onClick={() => onAddRelative(relative)}>{title}</button>)}
+              </div>
+            </details>
+          )}
+        </section>
         {(canEdit || links.length > 0) && (
           <section>
             <div className="section-title">
@@ -84,28 +104,13 @@ export default function PersonPanel({ people, id, canEdit, fileUrl, onSelect, on
               {links.map(({ title, note, address }, i) => address && (
                 <li key={i}>
                   <a href={address.href} target="_blank" rel="noopener noreferrer">
-                    <b>{title || address.hostname}</b><small>{note}</small><small className="aside">{address.hostname.replace(/^www\./, '')}</small>
+                    <b>{title || address.hostname}{note && <small>{note}</small>}</b><small>{address.hostname.replace(/^www\./, '')}</small>
                   </a>
                 </li>
               ))}
             </ul>
           </section>
         )}
-        <section>
-          <h3>{isPet ? 'Family' : 'Family and pets'}</h3>
-          <ul>
-            {relations.map(([other, role]) => (
-              <li key={other}><button onClick={() => onSelect(other)}><b>{people[other].name}</b><small className="aside">{role}</small></button></li>
-            ))}
-          </ul>
-          {canEdit && !isPet && (
-            <div className="actions add">
-              <span>Add</span>
-              {addable.filter(([, , possible]) => possible)
-                .map(([relative, title]) => <button className="link" key={relative} onClick={() => onAddRelative(relative)}>{title}</button>)}
-            </div>
-          )}
-        </section>
       {SECTIONS.map(({ kind, title }) => {
         const files = person.files.filter(file => file.kind === kind);
         if (!canEdit && !files.length) return null;
@@ -140,12 +145,13 @@ export default function PersonPanel({ people, id, canEdit, fileUrl, onSelect, on
         );
       })}
         {canEdit && (
-          <div className="foot">
-            <button className="link" onClick={onEdit}>Edit details</button>
-            <ConfirmButton className="link" label="Remove from tree" onConfirm={onRemove}
-              question={count ? `Remove for good, with ${count} file${count > 1 ? 's' : ''}?` : 'Remove for good?'} />
-          </div>
+          <ConfirmButton className="link remove" label="Remove from tree" onConfirm={onRemove}
+            question={count ? `Remove for good, with ${count} file${count > 1 ? 's' : ''}?` : 'Remove for good?'} />
         )}
+        <div className="actions">
+          {canEdit && <button className="primary" onClick={onEdit}>Edit details</button>}
+          <button className="link" onClick={() => onSelect(null)}>Close</button>
+        </div>
       </div>
     </>
   );
