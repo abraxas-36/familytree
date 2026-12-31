@@ -132,7 +132,7 @@ export default function PersonForm({ people, draft, onDirty, onSave, onCancel }:
       </fieldset>}
       <div className="actions">
         <button className="primary" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
-        <button type="button" onClick={onCancel}>Cancel</button>
+        <button type="button" className="link" onClick={onCancel}>Cancel</button>
       </div>
     </form>
   );

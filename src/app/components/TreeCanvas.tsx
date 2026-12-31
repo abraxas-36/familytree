@@ -141,27 +141,26 @@ export default function TreeCanvas({ people, selected, fileUrl, onSelect }: Prop
     };
   }, []);
 
-  const move = useCallback((k: number | null, x: number, y: number) => {
+  const move = useCallback((scale: number, x: number, y: number) => {
     const { svg, zoom } = viewOf(tree!);
     const now = svg.node().__zoom;
     const { width, height } = svg.node().getBoundingClientRect();
-    const scale = k ?? now.k;
     zoom.transform(svg.transition().duration(750),
       now.scale(1 / now.k).translate(width / 2 - x * scale - now.x, height / 2 - y * scale - now.y).scale(scale));
   }, [tree]);
 
-  /** Shows everyone, or the area around the first person when names would get too small to read. */
-  const fit = useCallback((smallest = 0) => {
-    const shown = nodesOf(tree!).filter(node => node.data.visible);
-    if (!shown.length) return;
+  /** Shows all these people, or the area around one of them when names would get too small to read. */
+  const frame = useCallback((shown: TreeNode[], middle: TreeNode, largest: number, smallest: number) => {
     const { width, height } = viewOf(tree!).svg.node().getBoundingClientRect();
     const [left, right] = [Math.min(...shown.map(n => n.x)) - 80, Math.max(...shown.map(n => n.x)) + 80];
     const [top, bottom] = [Math.min(...shown.map(n => n.y)) - 50, Math.max(...shown.map(n => n.y)) + 100];
-    const scale = Math.min(1.25, (width - 40) / (right - left), (height - 150) / (bottom - top));
-    const home = tree!.root as TreeNode;
-    if (scale < smallest) move(smallest, home.x, home.y);
+    const scale = Math.min(largest, (width - 40) / (right - left), (height - 150) / (bottom - top));
+    if (scale < smallest) move(smallest, middle.x, middle.y);
     else move(scale, (left + right) / 2, (top + bottom) / 2);
   }, [tree, move]);
+  const fit = useCallback((smallest = 0) => {
+    if (tree!.root) frame(nodesOf(tree!).filter(node => node.data.visible), tree!.root as TreeNode, 1.25, smallest);
+  }, [tree, frame]);
 
   const nodeOf = useCallback((id: string | null) => nodesOf(tree!).find(node => node.data.id === id), [tree]);
   const showFold = useCallback(() => {
@@ -180,9 +179,12 @@ export default function TreeCanvas({ people, selected, fileUrl, onSelect }: Prop
     }
     dress(tree, people, selected, fileUrl);
     showFold();
-    if (node) move(null, node.x, node.y);
-    else fit(.6);
-  }, [tree, people, selected, fileUrl, nodeOf, showFold, move, fit]);
+    if (node) {
+      const relations = relationsOf(people, node.data.id);
+      const near = nodesOf(tree).filter(other => other === node || (other.data.visible && relations.has(other.data.id)));
+      frame(near, node, Math.max(.6, viewOf(tree).svg.node().__zoom.k), .6);
+    } else fit(.6);
+  }, [tree, people, selected, fileUrl, nodeOf, showFold, frame, fit]);
 
   const toggleFold = () => {
     tree!.nodeClickHandler(nodeOf(selected)!);

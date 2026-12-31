@@ -136,7 +136,6 @@ export default function PersonPanel({ people, id, canEdit, fileUrl, onSelect, on
                 </div>
               ))}
             </div>
-            {!files.length && <p className="none">None yet.</p>}
           </section>
         );
       })}
