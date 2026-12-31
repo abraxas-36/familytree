@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Changes, FamilyFile, FileKind, Person, Tree } from '@/types/family';
-import { childrenOf, deletePeople, EMPTY_PERSON, fileIdsOf, isFormer, parentsOf, partnersOf, peopleNamed, savePerson, stepParentsOf } from '@/utils/family';
+import { addBetween, applyChanges, type Between, childrenOf, deletePeople, EMPTY_PERSON, fileIdsOf, isFormer, nameOf, parentsOf, partnersOf, peopleNamed, savePerson, stepParentsOf, unknownIn } from '@/utils/family';
 import { makePortrait, uploadFile } from '@/utils/files';
 import { t, type Text } from '@/utils/language';
 import type { Store } from '@/utils/store';
@@ -112,7 +112,7 @@ export default function FamilyApp({ store }: { store: Store }) {
   const { people } = tree;
   const current = selected && people[selected] ? selected : null;
   const { canEdit, fileUrl } = store;
-  const nameOf = (id: string) => people[id].name;
+  const named = (id: string) => nameOf(people[id]);
 
   /** Saves and reports trouble. Resolves to whether it worked. */
   const save = async (changes: Changes) => {
@@ -132,32 +132,48 @@ export default function FamilyApp({ store }: { store: Store }) {
   const openForm = (heading: Text, person: Partial<Person>, extra: Partial<Draft> = {}) => {
     if (mayLeaveForm()) setDraft({ heading, person: { ...EMPTY_PERSON, ...person }, ...extra });
   };
+  /** Someone in the tree, as the form needs them: with their partners on their own side. */
+  const forForm = (id: string): Person => {
+    const partners = partnersOf(people, id);
+    return { ...people[id], parents: parentsOf(people, id), partners, former: partners.filter(x => isFormer(people, id, x)) };
+  };
   const editCurrent = (addLink = false) => {
     const id = current!;
-    const partners = partnersOf(people, id);
-    openForm('Edit details', {
-      ...people[id], parents: parentsOf(people, id), partners, former: partners.filter(x => isFormer(people, id, x)),
-      links: [...people[id].links ?? [], ...(addLink ? [{ title: '', note: '', url: '' }] : [])],
-    }, { personId: id, asks: childrenOf(people, id).length ? 'parent' : partners.length ? 'partner' : undefined });
+    const person = forForm(id);
+    openForm('Edit details', { ...person, links: [...person.links ?? [], ...(addLink ? [{ title: '', note: '', url: '' }] : [])] },
+      { personId: id, asks: childrenOf(people, id).length ? 'parent' : person.partners.length ? 'partner' : undefined });
   };
   const addRelative = (relative: Relative) => {
     const id = current!;
     const parents = parentsOf(people, id);
+    const stepParents = stepParentsOf(people, id);
     const partners = partnersOf(people, id).filter(x => !isFormer(people, id, x));
-    if (relative === 'parent') openForm('Add a parent of {0}', { partners: parents }, { of: [nameOf(id)], childId: id, asks: 'parent' });
-    if (relative === 'partner') openForm('Add a partner of {0}', { partners: [id] }, { of: [nameOf(id)], asks: 'partner' });
     const both = partners.length === 1 ? [id, partners[0]] : [id];
-    if (relative === 'pet') openForm('Add a pet of {0}', { kind: 'pet', parents: both }, { of: both.map(nameOf) });
-    if (relative === 'child') {
-      openForm('Add a child of {0}', { parents: both }, { of: both.map(nameOf) });
+    const of = [named(id)];
+    /** The unnamed relative gets this name, instead of someone new beside them. */
+    const nameUnknown = (heading: Text, unknown: string) => openForm(heading, forForm(unknown), { of, personId: unknown, asks: 'parent' });
+    // Brothers, sisters and step relatives are related through a parent, who may not be in the tree yet.
+    const between: Between = { child: id, ...(!parents.length && { parent: crypto.randomUUID() }) };
+    const parent = parents[0] ?? between.parent;
+
+    if (relative === 'pet') openForm('Add a pet of {0}', { kind: 'pet', parents: both }, { of: both.map(named) });
+    if (relative === 'partner') openForm('Add a partner of {0}', { partners: [id] }, { of, asks: 'partner' });
+    if (relative === 'child') openForm('Add a child of {0}', { parents: both }, { of: both.map(named) });
+    if (relative === 'parent') {
+      const unknown = unknownIn(people, parents);
+      if (unknown) nameUnknown('Add a parent of {0}', unknown);
+      else openForm('Add a parent of {0}', { partners: parents }, { of, childId: id, asks: 'parent' });
     }
-    if (relative === 'step-parent') openForm('Add a step-parent of {0}', { partners: [parents[0]] }, { of: [nameOf(id)], asks: 'parent' });
+    if (relative === 'sibling') openForm('Add a sibling of {0}', { parents: parents.length ? parents : [parent] }, { of, between });
+    if (relative === 'step-parent') {
+      const unknown = unknownIn(people, stepParents);
+      if (unknown) nameUnknown('Add a step-parent of {0}', unknown);
+      else openForm('Add a step-parent of {0}', { partners: [parent] }, { of, asks: 'parent', between });
+    }
     if (relative === 'step-sibling') {
-      const stepParents = stepParentsOf(people, id);
-      if (stepParents.length) openForm('Add a step-sibling of {0}', { parents: [stepParents[0]] }, { of: [nameOf(id)] });
-      else setMessage(t('Add the step-parent first. A step-sibling is their child.'));
+      const stepParent = stepParents[0] ?? crypto.randomUUID();
+      openForm('Add a step-sibling of {0}', { parents: [stepParent] }, { of, between: { ...between, ...(!stepParents.length && { stepParent }) } });
     }
-    if (relative === 'sibling') openForm('Add a child of {0}', { parents }, { of: parents.map(nameOf) });
   };
 
   const saveDraft = async (person: Person) => {
@@ -165,7 +181,8 @@ export default function FamilyApp({ store }: { store: Store }) {
     // Files may have been added elsewhere while the form was open.
     const stored = people[id];
     const full = stored ? { ...person, files: stored.files, portrait: stored.portrait, portraitOf: stored.portraitOf } : person;
-    if (!await save(savePerson(people, id, full, draft!.childId))) return;
+    const between = draft!.between && people[draft!.between.child] ? addBetween(people, draft!.between) : {};
+    if (!await save({ ...between, ...savePerson(applyChanges(people, between), id, full, draft!.childId) })) return;
     closeForm();
     setSelected(id);
   };

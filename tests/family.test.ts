@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { People, Person, Tree } from '../src/types/family';
-import { applyChanges, deletePeople, EMPTY_PERSON, firstNameOf, initialsOf, isoDate, kinOf, lastNameOf, namesIn, parentAsLeft, parentAsOf, peopleNamed, partnersOf, relationsOf, savePerson, webAddress, searchPeople, siblingsOf, tidyDate } from '../src/utils/family';
+import { addBetween, applyChanges, deletePeople, EMPTY_PERSON, firstNameOf, initialsOf, isoDate, kinOf, lastNameOf, nameOf, namesIn, parentAsLeft, parentAsOf, peopleNamed, partnersOf, relationsOf, savePerson, webAddress, searchPeople, siblingsOf, tidyDate } from '../src/utils/family';
 import { chooseLanguage, relation } from '../src/utils/language';
 import { bloodLinks, keepCouplesTogether, litLinks, placeTogether, SPACE, toGraph } from '../src/utils/graph';
 
@@ -191,4 +191,20 @@ test('a child has one mother and one father', () => {
   const people = { a: person({ parentAs: 'father' }), b: person({}), c: person({ parents: ['a', 'b'] }), d: person({ partners: ['a'] }) };
   assert.equal(parentAsLeft(people, ['c']), 'mother');
   assert.deepEqual(['a', 'b', 'c', 'd'].map(id => parentAsOf(people, id)), ['father', 'mother', undefined, undefined]);
+});
+
+test('siblings and step-siblings can be added to someone without parents', () => {
+  const alone = { a: person({}) };
+  const add = (people: People, between: Parameters<typeof addBetween>[1], added: Partial<Person>) => {
+    const changed = applyChanges(people, addBetween(people, between));
+    return applyChanges(changed, savePerson(changed, 'new', person(added)));
+  };
+  const siblings = add(alone, { child: 'a', parent: 'p' }, { parents: ['p'] });
+  assert.equal(relationsOf(siblings, 'a').get('new'), 'Sibling');
+  assert.equal(nameOf(siblings.p), 'Unknown');
+  const named = applyChanges(siblings, savePerson(siblings, 'p', { ...siblings.p, name: 'Ada' }));
+  assert.deepEqual([siblingsOf(named, 'a'), nameOf(named.p)], [['new'], 'Ada']);
+  assert.deepEqual(savePerson(named, 'q', person({ partners: ['p'] }), 'a').new?.parents, ['p', 'q']);
+  assert.equal(relationsOf(add(alone, { child: 'a', parent: 'p', stepParent: 's' }, { parents: ['s'] }), 'a').get('new'), 'Step-sibling');
+  assert.equal(relationsOf(add(alone, { child: 'a', parent: 'p' }, { partners: ['p'] }), 'a').get('new'), 'Step-parent');
 });
