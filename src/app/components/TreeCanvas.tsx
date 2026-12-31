@@ -115,7 +115,9 @@ function dress(tree: FamilyTree, people: People, selected: string | null, fileUr
     element.dataset.person = id;
     element.dataset.state = stateOf(id);
     element.toggleAttribute('data-new', arriving.has(id));
-    element.style.setProperty('--at', `${arriving.get(id) ?? 0}ms`);
+    // Without a time of its own, a pet follows its owner.
+    if (arriving.has(id)) element.style.setProperty('--at', `${arriving.get(id)}ms`);
+    else element.style.removeProperty('--at');
     element.setAttribute('role', 'button');
     element.setAttribute('tabindex', '0');
     element.setAttribute('aria-pressed', String(id === open));
@@ -164,20 +166,29 @@ function dress(tree: FamilyTree, people: People, selected: string | null, fileUr
     element.querySelector('circle')!.setAttribute('r', String(RADIUS));
     dressOne(element, data.id, RADIUS);
 
-    element.querySelectorAll('.pet, .leash').forEach(old => old.remove());
+    const pets = homePetsOf(people, data.id);
+    element.querySelectorAll<SVGElement>('.pet, .leash').forEach(old => { if (!pets.includes((old.dataset.person ?? old.dataset.to)!)) old.remove(); });
     const node = drawnAs(element) as unknown as TreeNode;
-    homePetsOf(people, data.id).forEach((pet, i) => {
+    pets.forEach((pet, i) => {
       const { x, y } = petPlace(petSideOf(node), i);
       const from = i ? petPlace(petSideOf(node), i - 1) : { x: 0, y: 0 };
-      // Not a group, because the library takes every group for a person.
-      const drawn = svgElement('svg', { class: 'pet', x, y });
-      drawn.append(svgElement('circle', { r: PET_RADIUS }), svgElement('text', { class: 'node-label' }));
-      const leash = svgElement('line', { class: 'leash', x1: from.x, y1: from.y, x2: x, y2: y });
+      // Kept from one time to the next, so that a pet changes as gradually as its owner.
+      let drawn = element.querySelector<SVGElement>(`[data-person="${CSS.escape(pet)}"]`);
+      let leash = element.querySelector<SVGElement>(`[data-to="${CSS.escape(pet)}"]`);
+      if (!drawn || !leash) {
+        // Not a group, because the library takes every group for a person.
+        drawn = svgElement('svg', { class: 'pet' });
+        drawn.append(svgElement('circle', { r: PET_RADIUS }), svgElement('text', { class: 'node-label' }));
+        leash = svgElement('line', { class: 'leash' });
+        leash.dataset.to = pet;
+        element.prepend(leash);
+        element.append(drawn);
+      }
+      Object.entries({ x, y }).forEach(([key, value]) => drawn.setAttribute(key, String(value)));
+      Object.entries({ x1: from.x, y1: from.y, x2: x, y2: y }).forEach(([key, value]) => leash.setAttribute(key, String(value)));
       leash.dataset.state = stateOf(pet);
-      if (arriving.has(pet)) leash.style.cssText = `--at: ${arriving.get(pet)}ms; transform-origin: ${from.x}px ${from.y}px`;
+      leash.style.cssText = arriving.has(pet) ? `--at: ${arriving.get(pet)}ms; transform-origin: ${from.x}px ${from.y}px` : '';
       leash.toggleAttribute('data-new', arriving.has(pet));
-      element.prepend(leash);
-      element.append(drawn);
       dressOne(drawn, pet, PET_RADIUS);
     });
   }

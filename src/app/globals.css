@@ -56,7 +56,7 @@ main h1 { position: absolute; z-index: 5; top: 20px; left: 24px; pointer-events:
 .svg-container path[data-join=former] { stroke-dasharray: 2 8; }
 /* A pet: a smaller circle beside its owner, on a dotted line */
 .svg-container .pet { overflow: visible; }
-.svg-container .leash { stroke: var(--ink); stroke-width: 3px; stroke-linecap: round; stroke-dasharray: 0 7; }
+.svg-container .leash { stroke: var(--ink); stroke-width: 3px; stroke-linecap: round; stroke-dasharray: 0 7; transition: stroke .25s; }
 .svg-container .leash[data-state=faded] { stroke: var(--hair); }
 .svg-container .paw { fill: var(--ink); stroke: none; pointer-events: none; }
 .svg-container [data-state=faded] > .paw { fill: var(--hair); }
@@ -100,14 +100,14 @@ main h1 { position: absolute; z-index: 5; top: 20px; left: 24px; pointer-events:
 /* Hovering: everyone dims, and the direct bloodline lights up as one line flows outward from that person. --at is when it arrives */
 .svg-container[data-tracing] svg > g > * { --ink: #d2d2d2; --soft: #d2d2d2; --faint: #d2d2d2; --dim: #d2d2d2; }
 .svg-container svg > g > [data-blood] { --ink: #000; --soft: #6b6b6b; --hair: #000; --faint: #000; }
-.svg-container[data-tracing] :not([data-blood]) > image { opacity: .25; }
-.svg-container [data-blood] > image { opacity: 1; }
+.svg-container[data-tracing] image { opacity: .25; }
+.svg-container [data-blood] image { opacity: 1; }
 .svg-container .trace { overflow: visible; }
 .trace polyline { fill: none; stroke: #000; stroke-width: 5px; stroke-linejoin: round; stroke-dasharray: 1; animation: draw var(--for) linear var(--at) backwards; }
 /* The open person is solid already, so they stay as they are */
 .svg-container [data-blood=line]:not([data-state=open]) :is(circle, .leash) { animation: light-line .35s ease-out var(--at) backwards, dim-line .25s; }
 .svg-container [data-blood=line]:not([data-state=open]) :is(.initials, .paw, tspan) { animation: light-text .35s ease-out var(--at) backwards, dim-text .25s; }
-.svg-container [data-blood=line]:not([data-state=open]) > image { animation: light-image .35s ease-out var(--at) backwards, dim-image .25s; }
+.svg-container [data-blood=line]:not([data-state=open]) image { animation: light-image .35s ease-out var(--at) backwards, dim-image .25s; }
 .svg-container [data-state=faded] { --was: var(--dim); }
 @keyframes draw { from { stroke-dashoffset: 1; } }
 @keyframes light-line { from { stroke: var(--dim); } }
