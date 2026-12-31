@@ -104,9 +104,11 @@ function dress(tree: FamilyTree, people: People, selected: string | null, fileUr
       ...lines.map((line, i) => svgElement('tspan', { x: 0, y: radius + 24 + i * LINE, class: 'name' }, line)),
       ...[role || lifespan(person)].filter(Boolean).map(line => svgElement('tspan', { x: 0, y: radius + 26 + lines.length * LINE }, line)),
     );
-    if (id === open) {
+    // Behind the name: black for the open person, otherwise white, so that a line to a child does not run through it.
+    if (id === open || !person.kind) {
       const { x, y, width, height } = label.getBBox();
-      label.before(svgElement('rect', { class: 'name-bar', x: x - 8, y: y - 5, width: width + 16, height: height + 10 }));
+      const edge = id === open ? 8 : 3;
+      label.before(svgElement('rect', { class: 'name-bar', x: x - edge, y: y - 5, width: width + 2 * edge, height: height + 10 }));
     }
   };
 
@@ -120,6 +122,8 @@ function dress(tree: FamilyTree, people: People, selected: string | null, fileUr
       continue;
     }
     if (data.type === 'union' || !people[data.id]) continue;
+    // The library grows a circle once and stops halfway when the family changes meanwhile, which would leave someone without one.
+    element.querySelector('circle')!.setAttribute('r', String(RADIUS));
     dressOne(element, data.id, RADIUS);
 
     element.querySelectorAll('.pet, .leash').forEach(old => old.remove());

@@ -268,7 +268,7 @@ export const placeTogether: NonNullable<Options['coord']> = layers => {
 
 export const BELOW_NAME = 116;
 
-/** Partners are joined circle to circle. Children curve down from the middle of that line, clear of the names. */
+/** Partners are joined circle to circle. Children curve down from the middle of that line, or from a single parent's circle, behind the name. */
 export function familyLine({ source, target }: Parameters<NonNullable<Options['linkPathFunction']>>[0]): string {
   const path = (x0: number, y0: number, straight: number, x1: number, y1: number) => {
     const y = y0 + straight;
@@ -279,9 +279,7 @@ export function familyLine({ source, target }: Parameters<NonNullable<Options['l
     const parents = union.visibleParents as TreeNode[];
     if (!parents.length) return { x: union.x, y: union.y, drop: 0 };
     const xs = parents.map(parent => parent.x);
-    const y = Math.max(...parents.map(parent => parent.y));
-    const alone = parents.length === 1;
-    return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: alone ? y + BELOW_NAME : y, drop: alone ? 0 : BELOW_NAME };
+    return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: Math.max(...parents.map(parent => parent.y)), drop: BELOW_NAME };
   };
   // While people grow or fold away, the library passes bare points instead of people.
   const [from, to] = [source as TreeNode, target as TreeNode];

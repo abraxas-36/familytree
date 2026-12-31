@@ -83,7 +83,8 @@ main h1 { position: absolute; z-index: 5; top: 20px; left: 24px; pointer-events:
 .svg-container [data-state=open] > text tspan { fill: var(--paper); }
 .svg-container [data-state=faded] > .initials { fill: var(--faint); }
 .svg-container [data-state=open] > .initials { fill: var(--paper); }
-.name-bar { fill: var(--ink); }
+.name-bar { fill: var(--paper); }
+[data-state=open] > .name-bar { fill: var(--ink); }
 .svg-container [data-state=hidden], .tooltip { display: none; }
 
 /* Hovering: the direct bloodline draws itself outward from that person, one generation after another */
