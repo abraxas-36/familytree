@@ -1,6 +1,6 @@
 import type { FamilyTree } from '@benportner/js_family_tree';
 import type { People } from '@/types/family';
-import { childrenOf, descendantsOf, isFormer, parentsOf, partnersOf, relationsOf, year } from './family';
+import { childrenOf, descendantsOf, isFormer, parentsOf, partnersOf, petsOf, relationsOf, year } from './family';
 
 type Options = NonNullable<ConstructorParameters<typeof FamilyTree>[2]>;
 export type TreeNode = Parameters<FamilyTree['nodeClickHandler']>[0];
@@ -24,7 +24,7 @@ function joinOf(people: People, [a, b]: string[]): Join {
 export function toGraph(people: People) {
   const ids = Object.keys(people);
   const persons = Object.fromEntries(ids.map(id => [id, {
-    name: people[id].name, birthyear: Number(year(people[id].born)) || undefined,
+    name: people[id].name, birthyear: Number(year(people[id].born)) || undefined, pet: !!people[id].kind,
   }]));
   const unions: Record<string, { id: string; join: Join }> = {};
   const links: [string, string][] = [];
@@ -48,7 +48,7 @@ export function toGraph(people: People) {
   while (unseen.size) {
     const branch = new Set([[...unseen][0]]);
     for (const id of branch) {
-      [...parentsOf(people, id), ...partnersOf(people, id), ...descendantsOf(people, id)].forEach(other => branch.add(other));
+      [...parentsOf(people, id), ...partnersOf(people, id), ...descendantsOf(people, id), ...petsOf(people, id)].forEach(other => branch.add(other));
     }
     branch.forEach(id => unseen.delete(id));
     tops.push([...branch].find(id => !parentsOf(people, id).length) ?? [...branch][0]);
@@ -66,7 +66,7 @@ export function litLinks(people: People, id: string): (from: string, to: string)
   const unions = new Set([...partnersOf(people, id)].map(partner => unionOf([id, partner])));
   for (const person of [id, ...relations.keys()]) {
     const role = relations.get(person) ?? '';
-    if (person === id || /sibling|child/i.test(role)) unions.add(unionOf(parentsOf(people, person)));
+    if (person === id || /sibling|child|pet/i.test(role)) unions.add(unionOf(parentsOf(people, person)));
     if (role === 'Step-parent') {
       partnersOf(people, person).filter(other => relations.get(other) === 'Parent').forEach(parent => unions.add(unionOf([person, parent])));
     }
@@ -166,6 +166,8 @@ export const keepCouplesTogether: NonNullable<Options['decross']> = layers => {
 };
 
 export const RADIUS = 26;
+export const PET_RADIUS = 19;
+export const radiusOf = (node: TreeNode) => (node.isUnion ? 0 : (node.data as { pet?: boolean }).pet ? PET_RADIUS : RADIUS);
 const BELOW_NAME = 88;
 
 /** Partners are joined circle to circle. Children curve down from the middle of that line, clear of the names. */
@@ -191,7 +193,7 @@ export function familyLine({ source, target }: Parameters<NonNullable<Options['l
   }
   if (from.isUnion) {
     const { x, y, drop } = middle(from);
-    return path(x, y, drop, to.x, to.y - RADIUS);
+    return path(x, y, drop, to.x, to.y - radiusOf(to));
   }
   return path(from.x, from.y, 0, to.x, to.y);
 }

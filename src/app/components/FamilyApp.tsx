@@ -106,11 +106,12 @@ export default function FamilyApp({ store }: { store: Store }) {
   const openForm = (heading: string, person: Partial<Person>, extra: Partial<Draft> = {}) => {
     if (mayLeaveForm()) setDraft({ heading, person: { ...EMPTY_PERSON, ...person }, ...extra });
   };
-  const editCurrent = () => {
+  const editCurrent = (addLink = false) => {
     const id = current!;
     const partners = partnersOf(people, id);
     openForm('Edit details', {
       ...people[id], parents: parentsOf(people, id), partners, former: partners.filter(x => isFormer(people, id, x)),
+      links: [...people[id].links ?? [], ...(addLink ? [{ title: '', note: '', url: '' }] : [])],
     }, { personId: id });
   };
   const addRelative = (relative: Relative) => {
@@ -119,8 +120,9 @@ export default function FamilyApp({ store }: { store: Store }) {
     const partners = partnersOf(people, id).filter(x => !isFormer(people, id, x));
     if (relative === 'parent') openForm(`Add a parent of ${nameOf(id)}`, { partners: parents }, { childId: id });
     if (relative === 'partner') openForm(`Add a partner of ${nameOf(id)}`, { partners: [id] });
+    const both = partners.length === 1 ? [id, partners[0]] : [id];
+    if (relative === 'pet') openForm(`Add a pet of ${listNames(both.map(nameOf))}`, { kind: 'pet', parents: both });
     if (relative === 'child') {
-      const both = partners.length === 1 ? [id, partners[0]] : [id];
       openForm(`Add a child of ${listNames(both.map(nameOf))}`, { parents: both });
     }
     if (relative === 'step-parent') openForm(`Add a step-parent of ${nameOf(id)}`, { partners: [parents[0]] });
@@ -136,7 +138,7 @@ export default function FamilyApp({ store }: { store: Store }) {
     const id = draft!.personId ?? crypto.randomUUID();
     // Files may have been added elsewhere while the form was open.
     const stored = people[id];
-    const full = stored ? { ...person, files: stored.files, portrait: stored.portrait } : person;
+    const full = stored ? { ...person, files: stored.files, portrait: stored.portrait, portraitOf: stored.portraitOf } : person;
     if (!await save(savePerson(people, id, full, draft!.childId))) return;
     closeForm();
     setSelected(id);
@@ -158,7 +160,7 @@ export default function FamilyApp({ store }: { store: Store }) {
         const wantPortrait = kind === 'photo' && !latest.current?.people[id]?.portrait;
         const { entry, portrait, uploaded } = await uploadFile(store, file, kind, wantPortrait);
         const saved = await updatePerson(id, person => ({
-          ...person, files: [...person.files, entry], sample: false, ...(portrait && { portrait }),
+          ...person, files: [...person.files, entry], sample: false, ...(portrait && { portrait, portraitOf: entry.id }),
         }));
         if (!saved) {
           await store.remove(uploaded);
@@ -173,12 +175,23 @@ export default function FamilyApp({ store }: { store: Store }) {
 
   const file = current ? people[current].files.find(f => f.id === openFile) : undefined;
   // The dialog closes first: it would cover the message if saving fails.
-  const changeFile = async (next: FamilyFile | null) => {
+  const changeFile = (next: FamilyFile) => {
     setOpenFile(null);
-    const saved = await updatePerson(current!, person => ({
-      ...person, files: person.files.flatMap(f => (f.id === file!.id ? (next ? [next] : []) : [f])),
-    }));
-    if (saved && !next) await store.remove([file!.id, file!.thumb].filter((id): id is string => !!id));
+    return updatePerson(current!, person => ({ ...person, files: person.files.map(f => (f.id === next.id ? next : f)) }));
+  };
+  const deleteFile = async (gone: FamilyFile) => {
+    setOpenFile(null);
+    const removed = [gone.id, gone.thumb];
+    const saved = await updatePerson(current!, person => {
+      const { portrait, portraitOf, ...rest } = person;
+      const files = person.files.filter(f => f.id !== gone.id);
+      if (gone.kind !== 'photo' || (portraitOf !== gone.id && files.some(f => f.kind === 'photo'))) return { ...person, files };
+      removed.push(portrait);
+      return { ...rest, files };
+    });
+    if (!saved) return;
+    setMessage(`Deleted ${gone.title || 'the file'}.`);
+    await store.remove(removed.filter((id): id is string => !!id));
   };
   const useAsPortrait = async () => {
     const id = current!;
@@ -186,7 +199,7 @@ export default function FamilyApp({ store }: { store: Store }) {
     setOpenFile(null);
     try {
       const portrait = await makePortrait(store, await (await fetch(fileUrl(file!.id))).blob());
-      if (await updatePerson(id, person => ({ ...person, portrait }))) {
+      if (await updatePerson(id, person => ({ ...person, portrait, portraitOf: file!.id }))) {
         setMessage('Portrait updated.');
         if (old) await store.remove([old]);
       }
@@ -201,7 +214,7 @@ export default function FamilyApp({ store }: { store: Store }) {
   return (
     <div className="app">
       <main>
-        <h1>Thum family tree</h1>
+        <h1>Thum</h1>
         <div className="toolbar">
           <SearchBox people={people} onSelect={select} />
           {canEdit && !isEmpty && <button className="link" onClick={() => openForm('Add a person', {})}>Add person</button>}
@@ -221,17 +234,17 @@ export default function FamilyApp({ store }: { store: Store }) {
         )}
       </main>
       {(draft || current) && (
-        <aside key={draft ? `form ${draft.heading}` : current} aria-label="Person details">
+        <aside key={draft ? `form ${draft.heading}` : current} className={draft ? '' : 'profile'} aria-label="Person details">
           {draft
             ? <PersonForm people={people} draft={draft} onDirty={rememberDraft} onSave={saveDraft} onCancel={closeForm} />
-            : <PersonPanel people={people} id={current!} canEdit={canEdit} fileUrl={fileUrl} onSelect={select} onEdit={editCurrent}
+            : <PersonPanel people={people} id={current!} canEdit={canEdit} fileUrl={fileUrl} onSelect={select} onEdit={() => editCurrent()} onAddLink={() => editCurrent(true)}
                 onRemove={() => removePeople([current!])}
-                onAddRelative={addRelative} onUpload={upload} onOpenFile={f => setOpenFile(f.id)} />}
+                onAddRelative={addRelative} onUpload={upload} onOpenFile={f => setOpenFile(f.id)} onDeleteFile={deleteFile} />}
         </aside>
       )}
       {file && (
         <FileDialog file={file} canEdit={canEdit} fileUrl={fileUrl} onClose={() => setOpenFile(null)}
-          onSave={changeFile} onDelete={() => changeFile(null)} onUseAsPortrait={useAsPortrait} />
+          onSave={changeFile} onDelete={() => deleteFile(file)} onUseAsPortrait={useAsPortrait} />
       )}
       <div className="message" role="status" hidden={!message}>{message}</div>
     </div>

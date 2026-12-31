@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
-import type { People, Person } from '@/types/family';
+import type { People, Person, WebLink } from '@/types/family';
 import { descendantsOf, lifespan } from '@/utils/family';
 
 /** What the form was opened for. personId is missing for someone new. */
@@ -29,7 +29,7 @@ export default function PersonForm({ people, draft, onDirty, onSave, onCancel }:
   useEffect(() => { if (person !== draft.person) onDirty(person); }, [person, draft, onDirty]);
 
   const everyone = useMemo(
-    () => Object.keys(people).filter(id => id !== draft.personId).sort((a, b) => people[a].name.localeCompare(people[b].name)),
+    () => Object.keys(people).filter(id => id !== draft.personId && !people[id].kind).sort((a, b) => people[a].name.localeCompare(people[b].name)),
     [people, draft],
   );
   // Nobody can be their own ancestor.
@@ -48,6 +48,10 @@ export default function PersonForm({ people, draft, onDirty, onSave, onCancel }:
     change({ former: former ? [...person.former, id] : person.former.filter(x => x !== id) });
   const removePartner = (id: string) =>
     change({ partners: person.partners.filter(x => x !== id), former: person.former.filter(x => x !== id) });
+
+  const links = person.links ?? [];
+  const setLink = (index: number, part: Partial<WebLink>) => change({ links: links.map((link, i) => (i === index ? { ...link, ...part } : link)) });
+  const isPet = person.kind === 'pet';
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -83,14 +87,32 @@ export default function PersonForm({ people, draft, onDirty, onSave, onCancel }:
         {text('born', 'Born', '1932 or 12 May 1932')}
         {text('died', 'Died', 'Blank if living')}
       </div>
-      {text('birthName', 'Name at birth, if different')}
-      {text('birthplace', 'Birthplace')}
+      {!isPet && text('birthName', 'Name at birth, if different')}
+      {!isPet && text('birthplace', 'Birthplace')}
       <label>
         Story and notes
         <textarea value={person.notes} maxLength={20000} onChange={event => change({ notes: event.target.value })} />
       </label>
-      {!draft.childId && <div className="pair">{parent(0, 'Parent')}{parent(1, 'Other parent')}</div>}
+      {!draft.childId && <div className="pair">{parent(0, isPet ? 'Owner' : 'Parent')}{parent(1, isPet ? 'Other owner' : 'Other parent')}</div>}
       <fieldset>
+        <legend>Websites and work</legend>
+        {links.map((link, i) => (
+          <div className="link-row" key={i}>
+            <input aria-label="Title" placeholder="Title or workplace" value={link.title} maxLength={200} autoFocus={!link.url}
+              onChange={event => setLink(i, { title: event.target.value })} />
+            <button type="button" className="icon" aria-label={`Remove link ${link.title || i + 1}`}
+              onClick={() => change({ links: links.filter((_, other) => other !== i) })}>×</button>
+            <input aria-label="Web address" type="url" placeholder="example.com" value={link.url} maxLength={2000} required
+              pattern="[Hh][Tt][Tt][Pp][Ss]?://.+" title="A web address, such as https://example.com"
+              onChange={event => setLink(i, { url: event.target.value })}
+              onBlur={() => { if (link.url && !/^[a-z]+:/i.test(link.url)) setLink(i, { url: `https://${link.url.trim()}` }); }} />
+            <input aria-label="Role or years" placeholder="Role or years, if any" value={link.note} maxLength={200}
+              onChange={event => setLink(i, { note: event.target.value })} />
+          </div>
+        ))}
+        <button type="button" className="link" onClick={() => change({ links: [...links, { title: '', note: '', url: '' }] })}>Add link</button>
+      </fieldset>
+      {!isPet && <fieldset>
         <legend>Partners</legend>
         {person.partners.filter(id => people[id]).map(id => (
           <div className="partner-row" key={id}>
@@ -107,7 +129,7 @@ export default function PersonForm({ people, draft, onDirty, onSave, onCancel }:
           <option value="">Link someone already in the tree</option>
           {everyone.filter(id => !person.partners.includes(id)).map(id => <option key={id} value={id}>{label(people[id])}</option>)}
         </select>
-      </fieldset>
+      </fieldset>}
       <div className="actions">
         <button className="primary" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
         <button type="button" onClick={onCancel}>Cancel</button>

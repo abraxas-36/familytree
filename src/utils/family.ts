@@ -5,6 +5,16 @@ export const EMPTY_PERSON: Person = {
   parents: [], partners: [], former: [], files: [],
 };
 
+/** Only web addresses may become links: anything else, such as "javascript:", could run code. */
+export function webAddress(text: string): URL | null {
+  try {
+    const url = new URL(text);
+    return /^https?:$/.test(url.protocol) ? url : null;
+  } catch {
+    return null;
+  }
+}
+
 export const year = (date: string) => date.match(/\d{4}/)?.[0] ?? '';
 
 export function lifespan({ born, died }: Person): string {
@@ -21,8 +31,12 @@ export const byBirth = (people: People) => (a: string, b: string) =>
 export const parentsOf = (people: People, id: string) =>
   people[id].parents.filter(parent => parent !== id && people[parent]);
 
-export const childrenOf = (people: People, id: string) =>
-  Object.keys(people).filter(child => parentsOf(people, child).includes(id)).sort(byBirth(people));
+const belongingTo = (people: People, id: string, kind?: 'pet') =>
+  Object.keys(people).filter(other => people[other].kind === kind && parentsOf(people, other).includes(id)).sort(byBirth(people));
+
+export const childrenOf = (people: People, id: string) => belongingTo(people, id);
+
+export const petsOf = (people: People, id: string) => belongingTo(people, id, 'pet');
 
 export const partnersOf = (people: People, id: string) =>
   Object.keys(people).filter(other =>
@@ -34,7 +48,7 @@ export const isFormer = (people: People, a: string, b: string) =>
 export function siblingsOf(people: People, id: string): string[] {
   const parents = parentsOf(people, id);
   return Object.keys(people)
-    .filter(other => other !== id && parentsOf(people, other).some(parent => parents.includes(parent)))
+    .filter(other => other !== id && !people[other].kind && parentsOf(people, other).some(parent => parents.includes(parent)))
     .sort(byBirth(people));
 }
 
@@ -72,6 +86,10 @@ export function relationsOf(people: People, id: string): Map<string, string> {
     if (other !== id && !relations.has(other)) relations.set(other, role);
   });
   const parents = parentsOf(people, id);
+  if (people[id].kind) {
+    add('Owner', parents);
+    return relations;
+  }
   const isHalf = (other: string) => {
     const theirs = parentsOf(people, other);
     return parents.length === 2 && theirs.length === 2 && !theirs.every(parent => parents.includes(parent));
@@ -86,6 +104,7 @@ export function relationsOf(people: People, id: string): Map<string, string> {
   add('Sibling', siblings.filter(other => !isHalf(other)));
   add('Half-sibling', siblings);
   add('Child', childrenOf(people, id));
+  add('Pet', petsOf(people, id));
   add('Step-sibling', stepParents.flatMap(other => childrenOf(people, other)));
   add('Stepchild', partners.flatMap(other => childrenOf(people, other)));
   return relations;
@@ -140,7 +159,7 @@ export function searchPeople(people: People, text: string): string[] {
   return Object.keys(people)
     .filter(id => {
       const p = people[id];
-      const words = [p.name, p.birthName, p.born, p.died, p.birthplace, p.notes, ...p.files.map(f => f.title)];
+      const words = [p.name, p.birthName, p.born, p.died, p.birthplace, p.notes, ...p.files.map(f => f.title), ...(p.links ?? []).flatMap(l => [l.title, l.note, l.url])];
       return words.join(' ').toLowerCase().includes(term);
     })
     .sort((a, b) => Number(inName(b)) - Number(inName(a)))

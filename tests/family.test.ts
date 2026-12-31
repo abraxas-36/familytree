@@ -2,20 +2,21 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { People, Person, Tree } from '../src/types/family';
-import { applyChanges, deletePeople, EMPTY_PERSON, partnersOf, relationsOf, savePerson, searchPeople, siblingsOf } from '../src/utils/family';
+import { applyChanges, deletePeople, EMPTY_PERSON, partnersOf, relationsOf, savePerson, webAddress, searchPeople, siblingsOf } from '../src/utils/family';
 import { keepCouplesTogether, litLinks, toGraph } from '../src/utils/graph';
 
 const sample: Tree = JSON.parse(readFileSync('config/sample-family.json', 'utf8'));
 const person = (part: Partial<Person>): Person => ({ ...EMPTY_PERSON, name: 'x', ...part });
 
+const connected = (people: People) => {
+  const { persons, links } = toGraph(people);
+  const ids = Object.keys(persons);
+  const seen = new Set(ids.slice(0, 1));
+  for (const id of seen) links.filter(link => link.includes(id)).flat().forEach(other => seen.add(other));
+  return ids.every(id => seen.has(id));
+};
+
 test('everyone reaches the library as one connected graph, because it only draws what it can reach', () => {
-  const connected = (people: People) => {
-    const { persons, links } = toGraph(people);
-    const ids = Object.keys(persons);
-    const seen = new Set(ids.slice(0, 1));
-    for (const id of seen) links.filter(link => link.includes(id)).flat().forEach(other => seen.add(other));
-    return ids.every(id => seen.has(id));
-  };
   assert.ok(connected(sample.people));
   assert.ok(connected(applyChanges(sample.people, deletePeople(sample.people, ['father', 'mother']))));
   assert.ok(connected({ a: person({}), b: person({}) }));
@@ -73,6 +74,20 @@ test('partners stand side by side and no lines cross', () => {
     const layer = layers.find(each => each.includes(spot.up[0]))!;
     assert.equal(Math.abs(layer.indexOf(spot.up[0]) - layer.indexOf(spot.up[1])), 1);
   }
+});
+
+test('pets belong to their owners without becoming children or siblings', () => {
+  const people = { ...sample.people, rex: person({ kind: 'pet', parents: ['mother', 'father'] }) };
+  assert.equal(relationsOf(people, 'mother').get('rex'), 'Pet');
+  assert.equal(relationsOf(people, 'you').get('rex'), undefined);
+  assert.deepEqual([...relationsOf(people, 'rex').values()], ['Owner', 'Owner']);
+  assert.ok(connected(people));
+});
+
+test('only web addresses become links', () => {
+  assert.equal(webAddress('https://example.com/a')?.hostname, 'example.com');
+  assert.equal(webAddress('javascript:alert(1)'), null);
+  assert.equal(webAddress('example.com'), null);
 });
 
 test('unlinking a partner clears both sides', () => {

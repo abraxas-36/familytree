@@ -10,7 +10,16 @@ export interface FamilyFile {
   date: string;
 }
 
+export interface WebLink {
+  title: string;
+  /** Such as a role, or the years someone worked there. */
+  note: string;
+  url: string;
+}
+
 export interface Person {
+  /** Missing for people. A pet's parents are its owners. */
+  kind?: 'pet';
   name: string;
   birthName: string;
   /** Free text, because family dates are often partial: "1932", "June 1954". */
@@ -25,7 +34,10 @@ export interface Person {
   /** The subset of partners that are separated or divorced. */
   former: string[];
   portrait?: string;
+  /** The photo the portrait was made from, so that deleting one deletes both. */
+  portraitOf?: string;
   files: FamilyFile[];
+  links?: WebLink[];
   sample?: boolean;
 }
 

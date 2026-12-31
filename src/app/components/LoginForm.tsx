@@ -19,7 +19,7 @@ export default function LoginForm() {
 
   return (
     <main className="centred">
-      <h1>Thum family tree</h1>
+      <h1>Thum</h1>
       <form onSubmit={submit}>
         <label>
           Password
