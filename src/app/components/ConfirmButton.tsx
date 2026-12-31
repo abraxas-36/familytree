@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { t } from '@/utils/language';
 
 interface Props { label: string; question: string; className?: string; name?: string; onConfirm: () => void }
 
@@ -14,5 +15,5 @@ export default function ConfirmButton({ label, question, className, name, onConf
     setAsking(!asking);
     if (asking) onConfirm();
   };
-  return <button type="button" className={className} aria-label={name && `${asking ? question : 'Delete'} ${name}`} onClick={press}>{asking ? question : label}</button>;
+  return <button type="button" className={className} aria-label={name && (asking ? `${question} ${name}` : t('Delete {0}', name))} onClick={press}>{asking ? question : label}</button>;
 }

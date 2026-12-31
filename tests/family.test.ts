@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { People, Person, Tree } from '../src/types/family';
-import { applyChanges, deletePeople, EMPTY_PERSON, firstNameOf, initialsOf, kinOf, lastNameOf, namesIn, peopleNamed, partnersOf, relationsOf, savePerson, webAddress, searchPeople, siblingsOf } from '../src/utils/family';
-import { keepCouplesTogether, litLinks, placeTogether, SPACE, toGraph } from '../src/utils/graph';
+import { applyChanges, deletePeople, EMPTY_PERSON, firstNameOf, initialsOf, isoDate, kinOf, lastNameOf, namesIn, peopleNamed, partnersOf, relationsOf, savePerson, webAddress, searchPeople, siblingsOf, tidyDate } from '../src/utils/family';
+import { chooseLanguage, relation } from '../src/utils/language';
+import { bloodLinks, keepCouplesTogether, litLinks, placeTogether, SPACE, toGraph } from '../src/utils/graph';
 
 const sample: Tree = JSON.parse(readFileSync('config/sample-family.json', 'utf8'));
 const person = (part: Partial<Person>): Person => ({ ...EMPTY_PERSON, name: 'x', ...part });
@@ -152,4 +153,35 @@ test('names split into first and last, and filter the tree without cutting anyon
   const smiths = peopleNamed(people, 'last', 'Smith');
   assert.deepEqual(Object.keys(smiths), ['a', 'd', 'rex']);
   assert.ok(connected(smiths));
+});
+
+test('typed dates settle on MM-DD-YYYY, and older free text is left alone', () => {
+  assert.deepEqual(['5/12/1932', '05121932', ' 5-1-1932 '].map(tidyDate), ['05-12-1932', '05-12-1932', '05-01-1932']);
+  for (const kept of ['', '1932', 'August 2025', '12 May 1932', '25/12/1932']) assert.equal(tidyDate(kept), kept);
+  assert.equal(isoDate('02-29-2024'), '2024-02-29');
+  assert.deepEqual(['02-29-2023', '13-01-2000', '1932', ''].map(isoDate), ['', '', '', '']);
+});
+
+test('a direct bloodline runs outward through ancestors and descendants only', () => {
+  const linkOf = bloodLinks(sample.people, 'mother');
+  const parents = toGraph(sample.people).links.find(([, to]) => to === 'mother')![0];
+  const own = toGraph(sample.people).links.find(([, to]) => to === 'you')![0];
+  assert.deepEqual(linkOf(parents, 'mother'), { order: 0, up: true });
+  assert.deepEqual(linkOf('mothers-father', parents), { order: 1, up: true });
+  assert.deepEqual(linkOf('mother', own), { order: 0, up: false });
+  assert.deepEqual(linkOf(own, 'you'), { order: 1, up: false });
+  assert.deepEqual([linkOf('father', own), linkOf(parents, 'aunt')], [null, null]);
+});
+
+test('relationships name a mother or father, in English and German', () => {
+  const [mother, unknown] = [person({ parentAs: 'mother' }), person({})];
+  const roles = (who: typeof mother) => ['Parent', 'Step-parent', 'Great-grandparent', 'Sibling'].map(role => relation(role, who));
+  assert.deepEqual(roles(mother), ['Mother', 'Stepmother', 'Great-grandmother', 'Sibling']);
+  assert.deepEqual(roles(unknown), ['Parent', 'Step-parent', 'Great-grandparent', 'Sibling']);
+  chooseLanguage('de');
+  assert.deepEqual(roles(mother), ['Mutter', 'Stiefmutter', 'Urgroßmutter', 'Geschwister']);
+  assert.equal(relation('Great-great-grandchild', unknown), 'Ururenkelkind');
+  assert.equal(relation('Great-aunt or uncle', unknown), 'Großtante oder Großonkel');
+  assert.equal(relation('Great-great-niece or nephew', unknown), 'Urgroßnichte oder Urgroßneffe');
+  chooseLanguage('en');
 });

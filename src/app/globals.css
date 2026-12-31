@@ -5,6 +5,7 @@
   --paper: #fff;
   --soft: #6b6b6b;
   --hair: #dedede;
+  --faint: #8a8a8a;
 }
 * { box-sizing: border-box; min-width: 0; }
 [hidden] { display: none !important; }
@@ -45,7 +46,8 @@ option { color: #000; background: #fff; }
 
 /* Tree: drawn by js_family_tree as circles, lines and labels */
 main h1 { position: absolute; z-index: 5; top: 20px; left: 24px; pointer-events: none; }
-.tree { position: absolute; inset: 116px 0 0; }
+/* The tree runs behind the title and buttons. --strip is the height they take when it is framed. */
+.tree { --strip: 116px; position: absolute; inset: 0; }
 .tree > div { height: 100%; }
 .svg-container svg { display: block; width: 100%; height: 100%; cursor: grab; user-select: none; -webkit-user-select: none; }
 .svg-container svg:active { cursor: grabbing; }
@@ -74,28 +76,49 @@ main h1 { position: absolute; z-index: 5; top: 20px; left: 24px; pointer-events:
 .svg-container path[data-state=faded], .svg-container [data-state=faded] > circle { stroke: var(--hair); }
 .svg-container [data-state=faded] > .extendable { fill: var(--hair); }
 .svg-container [data-state=faded] > image { opacity: .25; }
-.svg-container [data-state=faded] > text tspan { fill: #8a8a8a; }
+.svg-container [data-state=faded] > text tspan { fill: var(--faint); }
 .svg-container [data-state=lit] > text tspan { fill: var(--ink); }
 .svg-container [data-state=open] > circle { fill: var(--ink); stroke-width: 6px; }
 .svg-container [data-state=open] > .node-label { stroke: none; }
 .svg-container [data-state=open] > text tspan { fill: var(--paper); }
-.svg-container [data-state=faded] > .initials { fill: #8a8a8a; }
+.svg-container [data-state=faded] > .initials { fill: var(--faint); }
 .svg-container [data-state=open] > .initials { fill: var(--paper); }
-.name-bar { fill: var(--ink); }
+.name-bar { fill: var(--paper); }
+[data-state=open] > .name-bar { fill: var(--ink); }
 .svg-container [data-state=hidden], .tooltip { display: none; }
-@media (prefers-reduced-motion: reduce) { .svg-container * { transition: none; } }
+
+/* Hovering: the direct bloodline draws itself outward from that person, one generation after another */
+.svg-container[data-tracing] svg > g > * { --ink: #d2d2d2; --soft: #d2d2d2; --faint: #d2d2d2; }
+.svg-container svg > g > [data-blood] { --ink: #000; --soft: #6b6b6b; --hair: #000; --faint: #000; }
+.svg-container[data-tracing] :not([data-blood]) > image { opacity: .25; }
+.svg-container [data-blood] > image { opacity: 1; }
+.svg-container path[data-blood] { stroke: var(--ink); stroke-width: 5px; animation: thin calc(var(--order) * .16s); }
+.svg-container path[data-blood]:not([data-join=step], [data-join=former]) { stroke-dasharray: 1; animation: thin calc(var(--order) * .16s), draw .3s ease-out calc(var(--order) * .16s); }
+.svg-container path[data-blood=up] { --from: -1; }
+.svg-container [data-person][data-blood] > :is(circle, image, .initials) { animation: swell .5s ease-out calc(var(--order) * .16s); }
+@keyframes thin { from, to { stroke-width: 2px; } }
+@keyframes draw { from { stroke-dashoffset: var(--from, 1); } }
+@keyframes swell { 45% { transform: scale(1.14); } }
+@media (prefers-reduced-motion: reduce) { .svg-container * { transition: none; animation: none !important; } }
 
 .toolbar { position: absolute; z-index: 5; top: 16px; right: 24px; display: flex; gap: 24px; align-items: center; }
 .toolbar > .link { background: var(--paper); }
+/* English or German */
+.language { display: flex; background: var(--paper); }
+.language button { min-width: 36px; min-height: 44px; padding: 0 6px; border: 0; color: var(--soft); }
+.language button:hover { background: none; color: var(--ink); }
+.language [aria-pressed=true] { color: var(--ink); font-weight: 600; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
 /* Names to filter by. A long list scrolls sideways */
-.name-tabs { position: absolute; z-index: 3; top: 68px; left: 0; right: 0; padding: 0 24px; display: flex; gap: 20px; overflow-x: auto; scrollbar-width: none; }
-.name-tabs button { flex: none; min-height: 44px; padding: 0; border: 0; color: var(--soft); }
-.name-tabs button:hover { background: none; color: var(--ink); }
+.name-tabs { position: absolute; z-index: 3; top: 68px; left: 0; max-width: 100%; padding: 0 24px; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+.name-tabs > * { flex: none; background: var(--paper); }
+.name-tabs button { min-height: 44px; padding: 0 8px; border: 0; color: var(--soft); }
+.name-tabs > :first-child { margin-left: -8px; }
+.name-tabs button:hover { background: var(--paper); color: var(--ink); }
 .name-tabs button[aria-pressed=true] { color: var(--ink); font-weight: 600; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
 .name-tabs .current { gap: 8px; color: var(--ink); font-weight: 600; }
 .name-tabs .current::after { content: ''; width: 7px; height: 7px; border: solid; border-width: 0 2px 2px 0; transform: rotate(-45deg); transition: transform .2s; }
 .name-tabs .current[aria-expanded=true]::after { transform: rotate(135deg); }
-.name-tabs small { align-self: center; flex: none; }
+.name-tabs small { padding: 12px 8px; }
 .search { position: relative; width: 200px; background: var(--paper); border-bottom: 1.5px solid var(--ink); }
 .search:focus-within { box-shadow: 0 1.5px var(--ink); }
 .search input { border: 0; padding: 0; height: 44px; outline: 0; }
@@ -114,46 +137,52 @@ main h1 { position: absolute; z-index: 5; top: 20px; left: 24px; pointer-events:
 
 /* Panel: the same rules in negative */
 aside { --ink: #fff; --paper: #000; --soft: #a6a6a6; --hair: #3a3a3a; color-scheme: dark; width: 440px; overflow-y: auto; overscroll-behavior: contain; padding: 20px 32px 48px; background: var(--paper); color: var(--ink); }
-aside h2 { font-size: 36px; letter-spacing: -.025em; margin-bottom: 20px; }
-aside dl { display: grid; gap: 8px; margin-bottom: 18px; }
-aside dl > div { display: grid; grid-template-columns: 110px 1fr; align-items: baseline; }
-aside dt { color: var(--soft); }
-aside dd { display: flex; flex-wrap: wrap; gap: 2px 14px; overflow-wrap: anywhere; }
-
 /* Profile: opens on the photo, and the details slide up over it */
 aside.profile { padding: 0; }
-.cover { position: sticky; top: 0; height: calc(100% - 132px); }
+.cover { position: sticky; top: 0; height: calc(100% - 220px); }
 .cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
-label.empty-cover:not(.link) { position: relative; display: grid; place-content: center; height: 230px; margin: 0; cursor: pointer; }
-.ring { display: grid; place-items: center; width: 150px; height: 150px; border: 3px solid; border-radius: 50%; font-size: 16px; text-decoration: underline; text-underline-offset: 4px; }
-.profile .close { position: sticky; z-index: 2; top: 16px; float: right; width: 44px; height: 44px; min-height: 0; margin: 16px 16px -60px 0; padding: 0; border: 0; border-radius: 50%; background: #000; font-size: 24px; }
-.details { position: relative; z-index: 1; min-height: 100%; padding: 24px 76px 48px 32px; background: var(--paper); }
-.details h2 { margin: 0; font-size: 40px; }
-.life { min-height: 24px; margin: 6px 0; color: var(--soft); }
-.story { margin: 28px 0; font-size: 18px; white-space: pre-line; overflow-wrap: anywhere; }
+.details { position: relative; z-index: 1; display: flex; flex-direction: column; min-height: 100%; padding: 40px 48px 0; background: var(--paper); }
+.cover + .details { padding-top: 28px; }
+.details .no-photo { display: grid; justify-items: center; gap: 12px; margin: 0 0 20px; font-size: 16px; }
+.no-photo:has(input) { cursor: pointer; }
+.no-photo .node { width: 120px; height: 120px; font-size: 42px; }
+.details h2, .life { text-align: center; }
+.details h2 { font-size: 32px; }
+.details h2 button { display: inline; min-height: 0; padding: 0; border: 0; letter-spacing: inherit; overflow-wrap: anywhere; }
+.details h2 button:hover { background: none; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
+.details h2 svg { width: 18px; height: 18px; margin-left: 10px; fill: none; stroke: var(--soft); stroke-width: 1.5; stroke-linejoin: round; }
+.details .names { margin: 0; }
+.life { min-height: 24px; margin: 6px 0 28px; color: var(--soft); }
+.story { margin: 0 0 28px; font-size: 18px; white-space: pre-line; overflow-wrap: anywhere; }
+.details dl > div, .details section { border-bottom: 1px solid var(--hair); }
+.details dl > div { display: grid; grid-template-columns: 110px minmax(0, 1fr); padding: 16px 0; overflow-wrap: anywhere; }
+.details dt, .details small { color: var(--soft); }
+.details :is(h3, .section-title) { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 56px; }
+.details h3 { font-size: 16px; }
 .details ul { list-style: none; margin: 0; padding: 0; }
-.details li > * { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 16px; width: 100%; min-height: 44px; padding: 8px 0; border: 0; border-radius: 0; color: inherit; text-align: left; text-decoration: none; }
+.details li:last-child { padding-bottom: 12px; }
+.details li > * { display: flex; justify-content: flex-start; gap: 14px; width: 100%; min-height: 56px; padding: 4px 0; border: 0; text-align: left; text-decoration: none; color: inherit; }
+.details li > a { align-items: center; }
 .details li > :hover { background: none; }
 .details li > :hover b { text-decoration: underline; text-underline-offset: 4px; }
-.details li b { font-weight: 500; overflow-wrap: anywhere; }
-.details li small { font-size: 14px; color: var(--soft); }
-.details li .aside { grid-area: 1 / 2 / 3; align-self: center; }
-.add { color: var(--soft); }
-.add .link { color: var(--ink); }
-.foot { display: flex; justify-content: space-between; margin-top: 40px; }
+.details li b { flex: 1; font-weight: 500; overflow-wrap: anywhere; }
+.details li b small { display: block; font-weight: 400; }
+.details li .node { width: 44px; height: 44px; border-width: 2px; font-size: 16px; }
+.details details { border-top: 1px solid var(--hair); }
+.choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 4px 0 24px; }
+.choices button { min-height: 44px; border-color: var(--soft); }
+.choices :is(button:hover, [aria-pressed=true]) { background: var(--ink); color: var(--paper); }
+.details .remove { align-self: center; margin: 28px 0 0; color: var(--soft); }
 .link { min-height: 32px; padding: 0; border: 0; border-radius: 2px; text-align: left; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--soft); }
 .link:hover { background: none; text-decoration-color: currentColor; }
-section { margin-top: 36px; }
-.section-title { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-section > h3 { display: flex; align-items: center; }
-.section-title, section > h3 { min-height: 32px; margin-bottom: 8px; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
 .photos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.details :is(.photos, .files):not(:empty) { padding-bottom: 20px; }
 .photos > div { position: relative; aspect-ratio: 1; }
 .photos button:first-child { width: 100%; height: 100%; padding: 0; border: 0; border-radius: 0; overflow: hidden; }
 .photos img { width: 100%; height: 100%; object-fit: cover; }
 .files > div { display: flex; align-items: center; }
-.files button:first-child { flex: 1; justify-content: flex-start; gap: 12px; padding: 6px; border: 0; border-radius: 8px; text-align: left; }
+.files button:first-child { flex: 1; justify-content: flex-start; gap: 12px; padding: 6px 0; border: 0; text-align: left; }
 .delete { flex: none; border-radius: 16px; min-width: 32px; min-height: 32px; padding: 0 10px; border: 0; background: #000; }
 .photos .delete { position: absolute; top: 4px; right: 4px; }
 .files img, .file-type { width: 48px; height: 48px; flex: none; object-fit: cover; border-radius: 4px; }
@@ -193,6 +222,12 @@ aside:has(.person-form) { padding: 40px 48px 0; }
 .row > :is(input, select, textarea) { margin: 0; min-height: 56px; padding: 16px 0; border: 0; outline: 0; color: var(--ink); }
 .person-form .row:focus-within { border-color: var(--ink); box-shadow: 0 1px var(--ink); }
 .row select { margin-left: -4px; }
+.person-form .date { grid-template-columns: 110px minmax(0, 1fr) 44px; }
+/* The browser's own calendar opens from an unseen date field that covers the icon */
+.date span { position: relative; align-self: stretch; display: grid; place-items: center end; color: var(--ink); }
+.date svg { width: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+.date [type=date] { position: absolute; inset: 0; height: 100%; padding: 0; opacity: 0; cursor: pointer; }
+.date ::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; cursor: pointer; }
 .row textarea { resize: none; field-sizing: content; }
 .person-form details { border-bottom: 1px solid var(--hair); }
 .person-form details[open] { padding-bottom: 24px; }
@@ -201,8 +236,8 @@ summary { display: flex; justify-content: space-between; align-items: center; mi
 summary::-webkit-details-marker { display: none; }
 summary::after { content: '+'; font-size: 24px; line-height: 1; }
 details[open] > summary::after { content: '−'; }
-.person-form .actions { position: sticky; bottom: 0; margin-top: auto; padding: 32px 0; gap: 24px; background: var(--paper); }
-.person-form .primary { flex: 1; min-height: 48px; font-weight: 600; }
+:is(.person-form, .details) > .actions { position: sticky; bottom: 0; margin-top: auto; padding: 32px 0; gap: 24px; background: var(--paper); }
+:is(.person-form, .details) .primary { flex: 1; min-height: 48px; font-weight: 600; }
 
 dialog { width: min(880px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; border: 0; padding: 20px; background: var(--paper); color: var(--ink); }
 dialog::backdrop { background: rgb(0 0 0 / .85); }
@@ -216,18 +251,19 @@ dialog form { display: grid; grid-template-columns: 2fr 1fr auto; gap: 0 12px; a
   .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
   aside { width: auto; height: 64dvh; padding: 8px 20px 40px; }
   aside:has(.person-form) { padding: 24px 24px 0; }
-  .person-form .actions { padding: 16px 0 24px; }
+  :is(.person-form, .details) > .actions { padding: 16px 0 24px; }
   main h1 { font-size: 22px; top: 62px; left: 20px; }
-  .tree { inset: 140px 0 0; }
+  .tree { --strip: 140px; }
   .name-tabs { top: 92px; padding: 0 20px; }
   .toolbar { left: 20px; top: 8px; }
   .search { flex: 1; width: auto; }
+  .toolbar .language { position: absolute; top: 48px; right: -6px; }
   .sample-note { left: 20px; right: 20px; bottom: 60px; }
   .sample-note .link { flex: none; }
-  .app:has(aside) .tree { inset: 0; }
+  .app:has(aside) .tree { --strip: 0px; }
   .app:has(aside) :is(h1, .toolbar, .name-tabs, .sample-note) { display: none; }
-  .details { padding-inline: 20px 68px; }
-  .cover { height: calc(100% - 110px); }
+  .details { padding: 24px 24px 0; }
+  .cover { height: calc(100% - 190px); }
   dialog form { grid-template-columns: 1fr; }
   dialog form .primary { margin-top: 14px; }
 }
@@ -236,6 +272,8 @@ dialog form { display: grid; grid-template-columns: 2fr 1fr auto; gap: 0 12px; a
 /* Accounts and approvals */
 .account { max-width: 680px; margin: 0 auto; padding: 24px 24px 80px; }
 main.account h1 { position: static; margin: 24px 0 12px; }
+.account section { margin-top: 36px; }
+.account .section-title { display: flex; justify-content: space-between; align-items: center; }
 .account h2 { font-size: 22px; margin-bottom: 8px; }
 .account article { padding: 20px 0; border-bottom: 1px solid var(--hair); overflow-wrap: anywhere; }
 .account ul { margin: 8px 0 16px; padding-left: 20px; }
@@ -247,4 +285,4 @@ main.account h1 { position: static; margin: 24px 0 12px; }
 a.link { display: inline-flex; align-items: center; color: inherit; flex: none; }
 .mine { display: flex; gap: 24px; }
 /* On a phone these sit beside the title, so the search box keeps its room */
-@media (max-width: 760px) { .mine { position: absolute; top: 48px; right: 0; } }
+@media (max-width: 760px) { .mine { position: absolute; top: 48px; right: 82px; gap: 16px; } .mine .link { min-height: 44px; } }

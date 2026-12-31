@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { Changes, People, Person } from '@/types/family';
 import {
-  applyChanges, childrenOf, descendantsOf, EMPTY_PERSON, fileIdsOf, firstNameOf, isFormer, maidenNameOf, parentsOf, partnersOf, petsOf, relationsOf, webAddress,
+  applyChanges, childrenOf, descendantsOf, fileIdsOf, firstNameOf, isFormer, maidenNameOf, parentsOf, partnersOf, petsOf, relationsOf, webAddress,
 } from './family';
 import { FILE_TYPES } from './files';
 
@@ -114,7 +114,7 @@ const isPerson = fits({
   birthName: isText, born: isText, died: isText, birthplace: isText, notes: isText,
   parents: value => listOf(isId)(value) && (value as string[]).length <= 2, partners: listOf(isId), former: listOf(isId),
   portrait: optional(isFileId), portraitOf: optional(isFileId), files: listOf(isFile), links: optional(listOf(isLink)),
-  sample: optional(value => typeof value === 'boolean'),
+  sample: optional(value => typeof value === 'boolean'), parentAs: optional(value => value === 'mother' || value === 'father'),
 });
 
 export const isChanges = (value: unknown): value is Changes =>
@@ -135,45 +135,6 @@ export function matchName(people: People, name: string): string[] {
     return [person.name, person.birthName, `${first} ${maidenNameOf(person)}`, person.name.replace(/\s.*\s/, ' ')].map(plain);
   };
   return Object.keys(people).filter(id => !people[id].kind && namesOf(people[id]).includes(plain(name)));
-}
-
-export interface Description { who: string; lines: string[]; files: { id: string; label: string }[] }
-
-const TEXT_FIELDS = {
-  name: 'Name', birthName: 'Maiden name', born: 'Born', died: 'Died', birthplace: 'Birthplace', notes: 'Story',
-} as const;
-
-/** Says what the changes would do, for the owner to read before deciding. */
-export function describeChanges(people: People, changes: Changes): Description[] {
-  const after = applyChanges(people, changes);
-  const nameOf = (id: string) => (after[id] ?? people[id]).name;
-  return Object.entries(changes).flatMap(([id, person]) => {
-    const old = people[id];
-    if (!person) return [{ who: old.name, lines: ['Remove from the tree, with all their files'], files: [] }];
-    const lines = old ? [] : [`Add ${person.kind ? 'this pet' : 'this person'} to the tree`];
-    const before = old ?? EMPTY_PERSON;
-    for (const [field, title] of Object.entries(TEXT_FIELDS) as [keyof typeof TEXT_FIELDS, string][]) {
-      if (before[field] === person[field] || (!old && field === 'name')) continue;
-      lines.push(before[field] ? `${title}: ${before[field]} → ${person[field] || 'blank'}` : `${title}: ${person[field]}`);
-    }
-    const compare = (title: string, from: string[], to: string[]) => {
-      to.filter(x => !from.includes(x)).forEach(x => lines.push(`${title}: add ${x}`));
-      from.filter(x => !to.includes(x)).forEach(x => lines.push(`${title}: remove ${x}`));
-    };
-    const partners = (from: People) => (from[id] ? partnersOf(from, id).map(x => nameOf(x) + (isFormer(from, id, x) ? ' (former)' : '')) : []);
-    compare(person.kind ? 'Owner' : 'Parent', old ? parentsOf(people, id).map(nameOf) : [], parentsOf(after, id).map(nameOf));
-    compare('Partner', partners(people), partners(after));
-    compare('Website', (before.links ?? []).map(link => `${link.title} ${link.note} ${link.url}`), (person.links ?? []).map(link => `${link.title} ${link.note} ${link.url}`));
-    const files = person.files.filter(file => !idsOf(before).includes(file.id)).map(file => ({ id: file.id, label: `Add ${file.kind}: ${file.title || 'Untitled'}` }));
-    before.files.filter(file => !idsOf(person).includes(file.id)).forEach(file => lines.push(`Delete ${file.kind}: ${file.title || 'Untitled'}`));
-    person.files.forEach(file => {
-      const same = before.files.find(other => other.id === file.id);
-      if (same && !isDeepStrictEqual(same, file)) lines.push(`Rename ${file.kind}: ${same.title} ${same.date} → ${file.title} ${file.date}`);
-    });
-    if (person.portrait && before.portrait !== person.portrait) files.push({ id: person.portrait, label: 'New portrait' });
-    if (before.portrait && !person.portrait) lines.push('Remove the portrait');
-    return lines.length || files.length ? [{ who: person.name, lines, files }] : [];
-  });
 }
 
 export const filesIn = (people: Changes) => Object.values(people).flatMap(person => (person ? fileIdsOf(person) : []));

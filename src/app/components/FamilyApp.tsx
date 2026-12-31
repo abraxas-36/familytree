@@ -2,11 +2,13 @@
 
 import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Changes, FamilyFile, FileKind, Person, Tree } from '@/types/family';
-import { deletePeople, EMPTY_PERSON, fileIdsOf, isFormer, parentsOf, partnersOf, peopleNamed, savePerson, stepParentsOf } from '@/utils/family';
+import { childrenOf, deletePeople, EMPTY_PERSON, fileIdsOf, isFormer, parentsOf, partnersOf, peopleNamed, savePerson, stepParentsOf } from '@/utils/family';
 import { makePortrait, uploadFile } from '@/utils/files';
+import { t, type Text } from '@/utils/language';
 import type { Store } from '@/utils/store';
 import ConfirmButton from './ConfirmButton';
 import FileDialog from './FileDialog';
+import LanguageSwitch, { useLanguage } from './LanguageSwitch';
 import NameTabs, { NameFilter } from './NameTabs';
 import PersonForm, { Draft } from './PersonForm';
 import PersonPanel, { Relative } from './PersonPanel';
@@ -29,9 +31,7 @@ const restoreDraft = (): Draft | null => {
   }
 };
 
-const listNames = (names: string[]) => names.join(' and ');
-
-const WAITING = 'Sent for approval. It appears on the tree once it is approved.';
+const WAITING: Text = 'Sent for approval. It appears on the tree once it is approved.';
 
 interface Props {
   store: Store;
@@ -42,6 +42,7 @@ interface Props {
 }
 
 export default function FamilyApp({ store, me, children }: Props) {
+  useLanguage();
   const [tree, setTree] = useState<Tree | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [filter, setFilter] = useState<NameFilter | null>(null);
@@ -73,9 +74,10 @@ export default function FamilyApp({ store, me, children }: Props) {
     setDraft(null);
   };
   const mayLeaveForm = useCallback(() => {
-    if (dirty.current) setMessage('Save or cancel your changes first.');
+    if (dirty.current) setMessage(t('Save or cancel your changes first.'));
     return !dirty.current;
   }, []);
+  const setDirty = useCallback((value: boolean) => { dirty.current = value; }, []);
   const select = useCallback((id: string | null) => {
     if (!mayLeaveForm()) return;
     setDraft(null);
@@ -101,7 +103,7 @@ export default function FamilyApp({ store, me, children }: Props) {
     return Object.keys(named).length && (!selected || !everyone[selected] || named[selected]) ? named : everyone;
   }, [tree, filter, selected]);
 
-  if (!tree) return <main className="centred"><p>{message || 'Loading the family…'}</p></main>;
+  if (!tree) return <main className="centred"><p>{message || t('Loading the family…')}</p></main>;
 
   const { people } = tree;
   const current = selected && people[selected] ? selected : null;
@@ -112,20 +114,20 @@ export default function FamilyApp({ store, me, children }: Props) {
   const save = async (changes: Changes) => {
     try {
       waiting.current = await store.save(changes) === 'waiting';
-      if (waiting.current) setMessage(WAITING);
+      if (waiting.current) setMessage(t(WAITING));
       return true;
     } catch (error) {
-      setMessage(`That did not save: ${(error as Error).message}`);
+      setMessage(t('That did not save: {0}', (error as Error).message));
       return false;
     }
   };
-  const report = (text: string) => setMessage(waiting.current ? WAITING : text);
+  const report = (text: string) => setMessage(waiting.current ? t(WAITING) : text);
   const updatePerson = (id: string, change: (person: Person) => Person) => {
     const person = latest.current?.people[id];
     return person ? save({ [id]: change(person) }) : Promise.resolve(false);
   };
 
-  const openForm = (heading: string, person: Partial<Person>, extra: Partial<Draft> = {}) => {
+  const openForm = (heading: Text, person: Partial<Person>, extra: Partial<Draft> = {}) => {
     if (mayLeaveForm()) setDraft({ heading, person: { ...EMPTY_PERSON, ...person }, ...extra });
   };
   const editCurrent = (addLink = false) => {
@@ -134,26 +136,26 @@ export default function FamilyApp({ store, me, children }: Props) {
     openForm('Edit details', {
       ...people[id], parents: parentsOf(people, id), partners, former: partners.filter(x => isFormer(people, id, x)),
       links: [...people[id].links ?? [], ...(addLink ? [{ title: '', note: '', url: '' }] : [])],
-    }, { personId: id });
+    }, { personId: id, isParent: childrenOf(people, id).length > 0 });
   };
   const addRelative = (relative: Relative) => {
     const id = current!;
     const parents = parentsOf(people, id);
     const partners = partnersOf(people, id).filter(x => !isFormer(people, id, x));
-    if (relative === 'parent') openForm(`Add a parent of ${nameOf(id)}`, { partners: parents }, { childId: id });
-    if (relative === 'partner') openForm(`Add a partner of ${nameOf(id)}`, { partners: [id] });
+    if (relative === 'parent') openForm('Add a parent of {0}', { partners: parents }, { of: [nameOf(id)], childId: id, isParent: true });
+    if (relative === 'partner') openForm('Add a partner of {0}', { partners: [id] }, { of: [nameOf(id)] });
     const both = partners.length === 1 ? [id, partners[0]] : [id];
-    if (relative === 'pet') openForm(`Add a pet of ${listNames(both.map(nameOf))}`, { kind: 'pet', parents: both });
+    if (relative === 'pet') openForm('Add a pet of {0}', { kind: 'pet', parents: both }, { of: both.map(nameOf) });
     if (relative === 'child') {
-      openForm(`Add a child of ${listNames(both.map(nameOf))}`, { parents: both });
+      openForm('Add a child of {0}', { parents: both }, { of: both.map(nameOf) });
     }
-    if (relative === 'step-parent') openForm(`Add a step-parent of ${nameOf(id)}`, { partners: [parents[0]] });
+    if (relative === 'step-parent') openForm('Add a step-parent of {0}', { partners: [parents[0]] }, { of: [nameOf(id)], isParent: true });
     if (relative === 'step-sibling') {
       const stepParents = stepParentsOf(people, id);
-      if (stepParents.length) openForm(`Add a step-sibling of ${nameOf(id)}`, { parents: [stepParents[0]] });
-      else setMessage('Add the step-parent first. A step-sibling is their child.');
+      if (stepParents.length) openForm('Add a step-sibling of {0}', { parents: [stepParents[0]] }, { of: [nameOf(id)] });
+      else setMessage(t('Add the step-parent first. A step-sibling is their child.'));
     }
-    if (relative === 'sibling') openForm(`Add a child of ${listNames(parents.map(nameOf))}`, { parents });
+    if (relative === 'sibling') openForm('Add a child of {0}', { parents }, { of: parents.map(nameOf) });
   };
 
   const saveDraft = async (person: Person) => {
@@ -177,7 +179,7 @@ export default function FamilyApp({ store, me, children }: Props) {
     const id = current!;
     const refused: string[] = [];
     for (const [index, file] of files.entries()) {
-      setMessage(`Adding ${index + 1} of ${files.length}…`);
+      setMessage(t('Adding {0} of {1}…', index + 1, files.length));
       try {
         const wantPortrait = kind === 'photo' && !latest.current?.people[id]?.portrait;
         const { entry, portrait, uploaded } = await uploadFile(store, file, kind, wantPortrait);
@@ -192,8 +194,8 @@ export default function FamilyApp({ store, me, children }: Props) {
         refused.push(`${file.name}: ${(error as Error).message}`);
       }
     }
-    if (refused.length) setMessage(`Not added. ${refused.join('. ')}.`);
-    else report(`${files.length} file${files.length > 1 ? 's' : ''} added.`);
+    if (refused.length) setMessage(t('Not added. {0}.', refused.join('. ')));
+    else report(t(files.length > 1 ? '{0} files added.' : '{0} file added.', files.length));
   };
 
   const file = current ? people[current].files.find(f => f.id === openFile) : undefined;
@@ -213,7 +215,7 @@ export default function FamilyApp({ store, me, children }: Props) {
       return { ...rest, files };
     });
     if (!saved) return;
-    report(`Deleted ${gone.title || 'the file'}.`);
+    report(t('Deleted {0}.', gone.title || t('the file')));
     await store.remove(removed.filter((id): id is string => !!id));
   };
   const useAsPortrait = async () => {
@@ -223,11 +225,11 @@ export default function FamilyApp({ store, me, children }: Props) {
     try {
       const portrait = await makePortrait(store, await (await fetch(fileUrl(file!.id))).blob());
       if (await updatePerson(id, person => ({ ...person, portrait, portraitOf: file!.id }))) {
-        report('Portrait updated.');
+        report(t('Portrait updated.'));
         if (old) await store.remove([old]);
       }
     } catch (error) {
-      setMessage(`The portrait was not changed: ${(error as Error).message}`);
+      setMessage(t('The portrait was not changed: {0}', (error as Error).message));
     }
   };
 
@@ -240,34 +242,36 @@ export default function FamilyApp({ store, me, children }: Props) {
         <h1>Thum</h1>
         <div className="toolbar">
           <SearchBox people={people} onSelect={select} />
-          {canEdit && !isEmpty && <button className="link" onClick={() => openForm('Add a person', {})}>Add person</button>}
+          {canEdit && !isEmpty && <button className="link" onClick={() => openForm('Add a person', {})}>{t('Add person')}</button>}
           {children && (
             <div className="mine">
-              {me && people[me] && <button className="link" onClick={() => select(me)}>My profile</button>}
+              {me && people[me] && <button className="link" onClick={() => select(me)}>{t('My profile')}</button>}
               {children}
             </div>
           )}
+          <LanguageSwitch />
         </div>
         {!isEmpty && <NameTabs people={people} filter={filter} onChange={next => { select(null); setFilter(next); }} />}
         {isEmpty ? (
           <div className="empty">
-            <h2>Start with yourself</h2>
-            <p>Add one person, then grow the tree from them: parents, partners, children and siblings.</p>
-            {canEdit && <button className="primary" onClick={() => openForm('Add the first person', {})}>Add the first person</button>}
+            <h2>{t('Start with yourself')}</h2>
+            <p>{t('Add one person, then grow the tree from them: parents, partners, children and siblings.')}</p>
+            {canEdit && <button className="primary" onClick={() => openForm('Add the first person', {})}>{t('Add the first person')}</button>}
           </div>
         ) : <TreeCanvas people={shown} selected={current} fileUrl={fileUrl} onSelect={select} />}
         {canEdit && samples.length > 0 && (
           <div className="sample-note">
-            Placeholder relatives. Open one to rename or remove them.
-            <ConfirmButton className="link" label="Clear them all" question="Remove all placeholders?" onConfirm={() => removePeople(samples)} />
+            {t('Placeholder relatives. Open one to rename or remove them.')}
+            <ConfirmButton className="link" label={t('Clear them all')} question={t('Remove all placeholders?')} onConfirm={() => removePeople(samples)} />
           </div>
         )}
       </main>
       {(draft || current) && (
-        <aside key={draft ? `form ${draft.heading}` : current} className={draft ? '' : 'profile'} aria-label="Person details">
+        <aside key={draft ? `form ${draft.heading}${draft.of}` : current} className={draft ? '' : 'profile'} aria-label={t('Person details')}>
           {draft
             ? <PersonForm people={people} draft={draft} fileUrl={fileUrl} onDirty={rememberDraft} onSave={saveDraft} onCancel={closeForm} />
             : <PersonPanel people={people} id={current!} canEdit={canEdit} fileUrl={fileUrl} onSelect={select} onEdit={() => editCurrent()} onAddLink={() => editCurrent(true)}
+                onDirty={setDirty} onRename={name => updatePerson(current!, person => ({ ...person, ...name, sample: false }))}
                 onRemove={() => removePeople([current!])}
                 onAddRelative={addRelative} onUpload={upload} onOpenFile={f => setOpenFile(f.id)} onDeleteFile={deleteFile} />}
         </aside>

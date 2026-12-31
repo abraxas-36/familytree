@@ -1,8 +1,8 @@
 import { getAccount, isApproved, isConfigured } from '@/server/auth';
 import { readSite } from '@/server/storage';
-import ActionButton from './components/ActionButton';
 import LoginForm from './components/LoginForm';
 import ServerTree from './components/ServerTree';
+import WaitingPage from './components/WaitingPage';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,17 +17,9 @@ export default async function Home() {
   }
   const account = await getAccount();
   if (!account) return <LoginForm />;
-  if (!isApproved(account)) {
-    return (
-      <main className="centred">
-        <h1>Almost there</h1>
-        <p>Thank you, {account.name}. Your place on the family tree is being confirmed. Come back later and this page will show the tree.</p>
-        <ActionButton url="/api/login" method="DELETE">Sign out</ActionButton>
-      </main>
-    );
-  }
+  if (!isApproved(account)) return <WaitingPage name={account.name} />;
   if (account.id === 'local') return <ServerTree />;
   const { accounts, suggestions } = await readSite();
   const waiting = account.owner ? suggestions.length + accounts.filter(each => !isApproved(each)).length : 0;
-  return <ServerTree me={account.personId} account={waiting ? `Approve (${waiting})` : 'Account'} />;
+  return <ServerTree me={account.personId} waiting={waiting} />;
 }

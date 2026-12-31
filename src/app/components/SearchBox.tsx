@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { People } from '@/types/family';
 import { lifespan, searchPeople } from '@/utils/family';
+import { t } from '@/utils/language';
 
 export default function SearchBox({ people, onSelect }: { people: People; onSelect: (id: string) => void }) {
   const [text, setText] = useState('');
@@ -12,7 +13,7 @@ export default function SearchBox({ people, onSelect }: { people: People; onSele
   return (
     <form className="search" role="search" onSubmit={event => { event.preventDefault(); if (found[0]) choose(found[0]); }}
       onKeyDown={event => { if (event.key === 'Escape') setText(''); }}>
-      <input type="search" placeholder="Find someone" aria-label="Find someone" autoComplete="off" value={text}
+      <input type="search" placeholder={t('Find someone')} aria-label={t('Find someone')} autoComplete="off" value={text}
         onChange={event => setText(event.target.value)} />
       {text.trim() && (
         <div className="results">
@@ -21,7 +22,7 @@ export default function SearchBox({ people, onSelect }: { people: People; onSele
               {people[id].name}<small>{lifespan(people[id])}</small>
             </button>
           ))}
-          {!found.length && <p>No one matches that.</p>}
+          {!found.length && <p>{t('No one matches that.')}</p>}
         </div>
       )}
     </form>

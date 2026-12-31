@@ -1,4 +1,5 @@
 import type { Changes, People, Person } from '@/types/family';
+import { t } from './language';
 
 export const EMPTY_PERSON: Person = {
   name: '', birthName: '', born: '', died: '', birthplace: '', notes: '',
@@ -17,12 +18,27 @@ export function webAddress(text: string): URL | null {
 
 export const year = (date: string) => date.match(/\d{4}/)?.[0] ?? '';
 
+/** 5/12/1932 and 05121932 become 05-12-1932. Anything else is left as it is. */
+export function tidyDate(date: string): string {
+  const [, month, , day, year] = date.trim().match(/^(\d\d?)([-/. ]?)(\d\d?)\2(\d{4})$/) ?? [];
+  const tidy = year ? `${month.padStart(2, '0')}-${day.padStart(2, '0')}-${year}` : '';
+  return isoDate(tidy) ? tidy : date.trim();
+}
+
+/** MM-DD-YYYY as YYYY-MM-DD, or '' when it is not a day that exists. */
+export function isoDate(date: string): string {
+  const [, month, day, year] = date.match(/^(\d\d)-(\d\d)-(\d{4})$/) ?? [];
+  const iso = `${year}-${month}-${day}`;
+  const time = new Date(`${iso}T00:00Z`);
+  return !isNaN(+time) && time.toISOString().startsWith(iso) ? iso : '';
+}
+
 export function lifespan({ born, died }: Person): string {
   const from = year(born);
   const to = year(died);
   if (from && to) return `${from}–${to}`;
-  if (from) return `b. ${from}`;
-  return to ? `d. ${to}` : '';
+  if (from) return t('b. {0}', from);
+  return to ? t('d. {0}', to) : '';
 }
 
 const lastWord = (name: string) => name.trim().split(/\s+/).slice(1).pop() ?? '';
@@ -139,16 +155,23 @@ export function relationsOf(people: People, id: string): Map<string, string> {
   return relations;
 }
 
+/** Everyone reached step by step, with the fewest steps to each. */
+function stepsFrom(start: string, next: (id: string) => string[]): Map<string, number> {
+  const steps = new Map([[start, 0]]);
+  for (const [at, count] of steps) next(at).forEach(other => { if (!steps.has(other)) steps.set(other, count + 1); });
+  return steps;
+}
+
+/** The generations between someone and each direct ancestor (below 0) and descendant (above 0). */
+export const bloodlineOf = (people: People, id: string) => new Map([
+  ...[...stepsFrom(id, x => parentsOf(people, x))].map(([other, steps]) => [other, -steps] as const),
+  ...stepsFrom(id, x => childrenOf(people, x)),
+]);
+
 /** Someone's whole family line: everyone in relationsOf(), all their ancestors, everyone descended from those, and their pets. */
 export function kinOf(people: People, id: string): Map<string, string> {
   const kin = relationsOf(people, id);
   if (people[id].kind) return kin;
-  /** Everyone reached step by step, with the fewest steps to each. */
-  const stepsFrom = (start: string, next: (id: string) => string[]) => {
-    const steps = new Map([[start, 0]]);
-    for (const [at, count] of steps) next(at).forEach(other => { if (!steps.has(other)) steps.set(other, count + 1); });
-    return steps;
-  };
   const great = (count: number) => 'Great-'.repeat(Math.max(0, count));
   const label = (up: number, down: number) => {
     const word = !down ? 'grandparent' : !up ? 'grandchild' : down === 1 ? 'aunt or uncle' : up === 1 ? 'niece or nephew' : 'cousin';

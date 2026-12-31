@@ -1,6 +1,7 @@
 'use client';
 
 import { type ReactNode, useState } from 'react';
+import { t } from '@/utils/language';
 import ConfirmButton from './ConfirmButton';
 
 interface Props {
@@ -21,7 +22,7 @@ export default function ActionButton({ url, method = 'POST', body, className, qu
     setBusy(true);
     const response = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) }).catch(() => null);
     if (response?.ok) return location.reload();
-    setError((await response?.json().catch(() => null))?.error ?? 'The server could not be reached.');
+    setError(t((await response?.json().catch(() => null))?.error ?? 'The server could not be reached.'));
     setBusy(false);
   };
   return (

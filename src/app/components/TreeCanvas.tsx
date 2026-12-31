@@ -1,11 +1,13 @@
 import type { FamilyTree } from '@benportner/js_family_tree';
-import { KeyboardEvent, MouseEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { KeyboardEvent, MouseEvent, PointerEvent, useCallback, useEffect, useRef, useState } from 'react';
 import type { People } from '@/types/family';
-import { homePetsOf, initialsOf, kinOf, lifespan, ownerOf, relationsOf } from '@/utils/family';
+import { bloodlineOf, homePetsOf, initialsOf, kinOf, lifespan, ownerOf, relationsOf } from '@/utils/family';
+import { relation, t, type Text } from '@/utils/language';
 import {
-  BELOW_NAME, edgesOf, familyLine, JOIN, type Join, keepCouplesTogether, litLinks, PET_RADIUS, petPlace, petSideOf, placeTogether, RADIUS, radiusOf, toGraph,
+  BELOW_NAME, bloodLinks, edgesOf, familyLine, JOIN, type Join, keepCouplesTogether, litLinks, PET_RADIUS, petPlace, petSideOf, placeTogether, RADIUS, radiusOf, toGraph,
   type TreeNode,
 } from '@/utils/graph';
+import { useLanguage } from './LanguageSwitch';
 
 interface Props {
   people: People;
@@ -28,6 +30,7 @@ export const PAW = [[0, 4.5, 5.8, 4.8], [-7.6, -1.3, 2.2, 2.9], [-2.9, -5.8, 2.2
 const NOTHING = { start: '', persons: {}, unions: {}, links: [] };
 const drawnAs = (element: Element) => (element as Element & { __data__: Drawn }).__data__;
 const personAt = (target: EventTarget) => (target as Element).closest<SVGGElement>('[data-person]')?.dataset.person ?? null;
+const elementsOf = (tree: FamilyTree) => tree.renderer.container.querySelectorAll<SVGElement>('svg > g > *');
 const nodesOf = (tree: FamilyTree) => tree.nodes as TreeNode[];
 const viewOf = (tree: FamilyTree) => tree.renderer as unknown as View;
 
@@ -37,6 +40,9 @@ function svgElement(name: string, attributes: Record<string, string | number>, t
   element.textContent = text;
   return element;
 }
+
+/** Puts a line on top of the other lines, which would cover the part they share. */
+const raise = (line: Element) => line.parentElement!.querySelector(':scope > g')?.before(line);
 
 /** Gives a new family to the library. It animates people who stay, and grows new ones out of someone they know. */
 function load(tree: FamilyTree, people: People, selected: string | null) {
@@ -71,7 +77,7 @@ function dress(tree: FamilyTree, people: People, selected: string | null, fileUr
 
   const dressOne = (element: SVGElement, id: string, radius: number) => {
     const person = people[id];
-    const role = relations?.get(id) ?? '';
+    const role = relations?.has(id) ? relation(relations.get(id)!, person) : '';
     element.dataset.person = id;
     element.dataset.state = stateOf(id);
     element.setAttribute('role', 'button');
@@ -100,21 +106,26 @@ function dress(tree: FamilyTree, people: People, selected: string | null, fileUr
       ...lines.map((line, i) => svgElement('tspan', { x: 0, y: radius + 24 + i * LINE, class: 'name' }, line)),
       ...[role || lifespan(person)].filter(Boolean).map(line => svgElement('tspan', { x: 0, y: radius + 26 + lines.length * LINE }, line)),
     );
-    if (id === open) {
+    // Behind the name: black for the open person, otherwise white, so that a line to a child does not run through it.
+    if (id === open || !person.kind) {
       const { x, y, width, height } = label.getBBox();
-      label.before(svgElement('rect', { class: 'name-bar', x: x - 8, y: y - 5, width: width + 16, height: height + 10 }));
+      const edge = id === open ? 8 : 3;
+      label.before(svgElement('rect', { class: 'name-bar', x: x - edge, y: y - 5, width: width + 2 * edge, height: height + 10 }));
     }
   };
 
-  for (const element of tree.renderer.container.querySelectorAll<SVGElement>('svg > g > *')) {
+  for (const element of elementsOf(tree)) {
     const { source, target, data } = drawnAs(element);
     if (source && target) {
       const [from, to] = [source.data.id, target.data.id];
       element.dataset.state = from === JOIN ? 'hidden' : !isLit ? '' : isLit(from, to) ? 'lit' : 'faded';
+      if (element.dataset.state === 'lit') raise(element);
       element.dataset.join = (target.data as Drawn['data']).join ?? '';
       continue;
     }
     if (data.type === 'union' || !people[data.id]) continue;
+    // The library grows a circle once and stops halfway when the family changes meanwhile, which would leave someone without one.
+    element.querySelector('circle')!.setAttribute('r', String(RADIUS));
     dressOne(element, data.id, RADIUS);
 
     element.querySelectorAll('.pet, .leash').forEach(old => old.remove());
@@ -134,11 +145,36 @@ function dress(tree: FamilyTree, people: People, selected: string | null, fileUr
   }
 }
 
+/** While the mouse is over someone, draws the line of their ancestors and descendants outward from them. */
+function trace(tree: FamilyTree, people: People, id: string | null) {
+  const over = id && people[id] && !people[id].kind ? id : null;
+  const line = over ? bloodlineOf(people, over) : null;
+  const linkOf = over ? bloodLinks(people, over) : null;
+  tree.renderer.container.toggleAttribute('data-tracing', !!over);
+  for (const element of elementsOf(tree)) {
+    const { source, target, data } = drawnAs(element);
+    const link = source && target ? linkOf?.(source.data.id, target.data.id) : null;
+    const steps = source ? undefined : line?.get(data.id);
+    const order = link ? link.order : steps === undefined ? undefined : Math.max(0, 2 * Math.abs(steps) - .5);
+    element.removeAttribute('data-blood');
+    element.removeAttribute('pathLength');
+    if (order === undefined) continue;
+    element.style.setProperty('--order', String(order));
+    if (link) {
+      element.setAttribute('pathLength', '1');
+      raise(element);
+    }
+    element.dataset.blood = link?.up ? 'up' : 'down';
+  }
+}
+
 export default function TreeCanvas({ people, selected, fileUrl, onSelect }: Props) {
+  const language = useLanguage();
   const box = useRef<HTMLDivElement>(null);
   const [tree, setTree] = useState<FamilyTree | null>(null);
-  const [fold, setFold] = useState('');
+  const [fold, setFold] = useState<Text | ''>('');
   const loaded = useRef<People | null>(null);
+  const open = useRef(selected);
 
   // The library needs a browser, so it cannot load while the server prepares the page.
   useEffect(() => {
@@ -178,7 +214,10 @@ export default function TreeCanvas({ people, selected, fileUrl, onSelect }: Prop
 
   /** Shows all these people, or the area around one of them when names would get too small to read. */
   const frame = useCallback((shown: TreeNode[], middle: TreeNode, largest: number, smallest: number) => {
-    const { width, height } = viewOf(tree!).svg.node().getBoundingClientRect();
+    const svg = viewOf(tree!).svg.node();
+    const strip = parseFloat(getComputedStyle(svg).getPropertyValue('--strip'));
+    const { width, height: full } = svg.getBoundingClientRect();
+    const height = full - strip;
     const [left, right] = [Math.min(...shown.map(n => edgesOf(n)[0])), Math.max(...shown.map(n => edgesOf(n)[1]))];
     const [top, bottom] = [Math.min(...shown.map(n => n.y)) - RADIUS, Math.max(...shown.map(n => n.y)) + BELOW_NAME];
     // Clear of the buttons in the lowest 56 pixels.
@@ -186,7 +225,7 @@ export default function TreeCanvas({ people, selected, fileUrl, onSelect }: Prop
     const scale = Math.max(smallest, Math.min(largest, across, down));
     move(scale,
       scale > across ? middle.x : (left + right) / 2,
-      scale > down ? Math.max(middle.y, top + (height / 2 - 16) / scale) : (top + bottom) / 2 + 20 / scale);
+      (scale > down ? Math.max(middle.y, top + (height / 2 - 16) / scale) : (top + bottom) / 2 + 20 / scale) - strip / 2 / scale);
   }, [tree, move]);
   const fit = useCallback((smallest = 0) => {
     if (tree!.root) frame(nodesOf(tree!).filter(node => node.data.visible), tree!.root as TreeNode, 1.25, smallest);
@@ -195,13 +234,14 @@ export default function TreeCanvas({ people, selected, fileUrl, onSelect }: Prop
   const nodeOf = useCallback((id: string | null) => nodesOf(tree!).find(node => node.data.id === (people[id ?? ''] && ownerOf(people, id!) || id)), [tree, people]);
   const showFold = useCallback(() => {
     const node = nodeOf(selected);
-    setFold(!node ? '' : node.extendable ? 'Unfold' : node.insertedNodes.length ? 'Fold' : '');
+    setFold(!node ? '' : node.extendable ? 'Unfold branch' : node.insertedNodes.length ? 'Fold branch' : '');
   }, [nodeOf, selected]);
 
   useEffect(() => {
     if (!tree) return;
     if (loaded.current !== people) load(tree, people, selected);
     loaded.current = people;
+    open.current = selected;
     const node = nodeOf(selected);
     if (node && !node.data.visible) {
       unfoldAll(tree);
@@ -216,10 +256,26 @@ export default function TreeCanvas({ people, selected, fileUrl, onSelect }: Prop
     } else fit(.6);
   }, [tree, people, selected, fileUrl, nodeOf, showFold, frame, fit]);
 
+  // Names stay where they are when only the language changes.
+  useEffect(() => {
+    if (tree && loaded.current) dress(tree, loaded.current, open.current, fileUrl);
+  }, [tree, fileUrl, language]);
+
   const toggleFold = () => {
     tree!.nodeClickHandler(nodeOf(selected)!);
     dress(tree!, people, selected, fileUrl);
     showFold();
+  };
+  const hovered = useRef<string | null>(null);
+  const hover = (event: PointerEvent) => {
+    const id = event.type === 'pointerleave' ? null : personAt(event.target);
+    if (!tree || event.pointerType !== 'mouse' || event.buttons || id === hovered.current) return;
+    hovered.current = id;
+    trace(tree, people, id);
+  };
+  const click = (event: MouseEvent) => {
+    if (tree) trace(tree, people, null);
+    onSelect(personAt(event.target));
   };
   const press = (event: KeyboardEvent) => {
     const id = personAt(event.target);
@@ -231,13 +287,13 @@ export default function TreeCanvas({ people, selected, fileUrl, onSelect }: Prop
 
   return (
     <>
-      <div className="tree" onClick={(event: MouseEvent) => onSelect(personAt(event.target))} onKeyDown={press}><div ref={box} /></div>
+      <div className="tree" onClick={click} onKeyDown={press} onPointerOver={hover} onPointerLeave={hover}><div ref={box} /></div>
       {tree && (
         <div className="zoom">
-          {fold && <button onClick={toggleFold}>{fold} branch</button>}
-          <button aria-label="Zoom out" onClick={() => zoomBy(1 / 1.3)}>−</button>
-          <button aria-label="Zoom in" onClick={() => zoomBy(1.3)}>+</button>
-          <button onClick={() => fit()}>Fit</button>
+          {fold && <button onClick={toggleFold}>{t(fold)}</button>}
+          <button aria-label={t('Zoom out')} onClick={() => zoomBy(1 / 1.3)}>−</button>
+          <button aria-label={t('Zoom in')} onClick={() => zoomBy(1.3)}>+</button>
+          <button onClick={() => fit()}>{t('Fit')}</button>
         </div>
       )}
     </>

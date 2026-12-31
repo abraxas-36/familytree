@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { FamilyFile, People, Person } from '../src/types/family';
 import { applyChanges, deletePeople, EMPTY_PERSON, savePerson } from '../src/utils/family';
-import { closeTo, describeChanges, isChanges, makesSense, matchName, mayApply, mergeChanges } from '../src/utils/permissions';
+import { describeChanges } from '../src/utils/describe';
+import { closeTo, isChanges, makesSense, matchName, mayApply, mergeChanges } from '../src/utils/permissions';
 
 const person = (parents: string[] = [], part: Partial<Person> = {}): Person => ({ ...EMPTY_PERSON, name: 'x', parents, ...part });
 const file = (id: string): FamilyFile => ({ id: `${id.repeat(36).slice(0, 36)}.jpg`, kind: 'photo', type: 'image/jpeg', size: 1, title: id, date: '' });
@@ -80,6 +81,8 @@ test('only well-formed people are accepted', () => {
   bad({ name: ' ' });
   bad({ notes: {} });
   bad({ surprise: 1 });
+  bad({ parentAs: 'aunt' });
+  assert.ok(isChanges({ a: { ...good.a, parentAs: 'mother' } }));
   bad({ parents: ['a', 'b', 'c'] });
   bad({ files: [{ ...file('a'), id: '../tree.json' }] });
   bad({ links: [{ title: '', note: '', url: 'javascript:alert(1)' }] });
