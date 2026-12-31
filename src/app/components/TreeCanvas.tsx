@@ -1,7 +1,7 @@
 import type { FamilyTree } from '@benportner/js_family_tree';
 import { KeyboardEvent, MouseEvent, PointerEvent, useCallback, useEffect, useRef, useState } from 'react';
 import type { People } from '@/types/family';
-import { bloodlineOf, homePetsOf, initialsOf, kinOf, lifespan, ownerOf, parentAsOf, relationsOf } from '@/utils/family';
+import { bloodlineOf, homePetsOf, initialsOf, kinOf, lifespan, nameOf, ownerOf, parentAsOf, relationsOf } from '@/utils/family';
 import { relation, t, type Text } from '@/utils/language';
 import {
   BELOW_NAME, bloodLinks, edgesOf, familyLine, JOIN, type Join, keepCouplesTogether, litLinks, PET_RADIUS, petPlace, petSideOf, placeTogether, RADIUS, radiusOf, toGraph,
@@ -22,7 +22,7 @@ interface Transform { x: number; y: number; k: number; translate(x: number, y: n
 /** The parts of the library's d3 renderer that move the view. It keeps them private and offers nothing else. */
 interface View {
   svg: { transition(): { duration(ms: number): unknown }; node(): SVGSVGElement & { __zoom: Transform } };
-  zoom: { scaleBy(on: unknown, k: number): void; transform(on: unknown, to: Transform): void; clickDistance(pixels: number): void };
+  zoom: { scaleBy(on: unknown, k: number): void; transform(on: unknown, to: Transform): void; clickDistance(pixels: number): void; interpolate(between: (from: number[], to: number[]) => (at: number) => number[]): void };
 }
 interface Drawn { source?: TreeNode; target?: TreeNode; data: { id: string; join?: Join; type: 'person' | 'union' } }
 
@@ -111,6 +111,7 @@ function dress(tree: FamilyTree, people: People, selected: string | null, fileUr
 
   const dressOne = (element: SVGElement, id: string, radius: number) => {
     const person = people[id];
+    const name = nameOf(person);
     const role = relations?.has(id) ? relation(relations.get(id)!, parentAsOf(people, id)) : '';
     element.dataset.person = id;
     element.dataset.state = stateOf(id);
@@ -121,7 +122,7 @@ function dress(tree: FamilyTree, people: People, selected: string | null, fileUr
     element.setAttribute('role', 'button');
     element.setAttribute('tabindex', '0');
     element.setAttribute('aria-pressed', String(id === open));
-    element.setAttribute('aria-label', [person.name, role].filter(Boolean).join(', '));
+    element.setAttribute('aria-label', [name, role].filter(Boolean).join(', '));
 
     element.querySelectorAll('image, .paw, .initials, .name-bar').forEach(old => old.remove());
     if (person.portrait) {
@@ -136,9 +137,9 @@ function dress(tree: FamilyTree, people: People, selected: string | null, fileUr
     }
 
     // Names longer than one line break at the space nearest the middle.
-    const middle = person.name.length / 2;
-    const spaces = [...person.name.matchAll(/\s/g)].map(match => match.index).sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle));
-    const lines = person.name.length > (person.kind ? 9 : 16) && spaces.length ? [person.name.slice(0, spaces[0]), person.name.slice(spaces[0] + 1)] : [person.name];
+    const middle = name.length / 2;
+    const spaces = [...name.matchAll(/\s/g)].map(match => match.index).sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle));
+    const lines = name.length > (person.kind ? 9 : 16) && spaces.length ? [name.slice(0, spaces[0]), name.slice(spaces[0] + 1)] : [name];
     const label = element.querySelector<SVGTextElement>('.node-label')!;
     label.replaceChildren(
       ...lines.map((line, i) => svgElement('tspan', { x: 0, y: radius + 24 + i * LINE, class: 'name' }, line)),
@@ -184,6 +185,8 @@ function dress(tree: FamilyTree, people: People, selected: string | null, fileUr
         element.prepend(leash);
         element.append(drawn);
       }
+      // To the other side of its owner, because a partner came or went.
+      if (drawn.hasAttribute('x') && Number(drawn.getAttribute('x')) * x < 0) [drawn, leash].forEach(part => part.animate({ opacity: [0, 1] }, 500));
       Object.entries({ x, y }).forEach(([key, value]) => drawn.setAttribute(key, String(value)));
       Object.entries({ x1: from.x, y1: from.y, x2: x, y2: y }).forEach(([key, value]) => leash.setAttribute(key, String(value)));
       leash.dataset.state = stateOf(pet);
@@ -207,6 +210,48 @@ const linksOf = (tree: FamilyTree) => [...elementsOf(tree)].flatMap(element => {
 });
 const shapesOf = (tree: FamilyTree) => new Map(linksOf(tree).map(({ key, path }) => [key, path.getAttribute('d')!]));
 
+/** Follows lines outward from whoever is in `away`, and adds how far everyone else is along them. `up` lines run towards their own start. */
+function spread(links: ReturnType<typeof linksOf>, away: Map<string, number>) {
+  const left = [...links];
+  const found = [];
+  for (let next; (next = left.findIndex(({ source, target }) => away.has(source.data.id) || away.has(target.data.id))) >= 0;) {
+    const [link] = left.splice(next, 1);
+    const up = !away.has(link.source.data.id);
+    const [near, far] = up ? [link.target, link.source] : [link.source, link.target];
+    const start = away.get(near.data.id)!;
+    const length = svgElement<SVGPathElement>('path', { d: familyLine(link) }).getTotalLength();
+    if (!away.has(far.data.id)) away.set(far.data.id, start + length);
+    found.push({ ...link, up, start, length });
+  }
+  return found;
+}
+
+/** Before a branch folds away, its lines draw back into the person it hangs from, and everyone on it goes as the line leaves them. Returns how long that takes. */
+function drawBack(tree: FamilyTree, id: string): number {
+  const away = new Map([[id, 0]]);
+  const lines = spread(linksOf(tree).filter(({ source, target }) => !source.data.visible || !target.data.visible), away);
+  const farthest = Math.max(1, ...away.values());
+  const time = Math.min(farthest / SPEED * 700, 800);
+  const until = (distance: number) => (1 - distance / farthest) * time;
+  for (const { path, up, start, length } of lines) {
+    const timing = { delay: until(start + length), duration: length / farthest * time, fill: 'both' } as const;
+    if (path.dataset.join) {
+      path.animate({ opacity: [1, 0] }, timing);
+      continue;
+    }
+    path.setAttribute('pathLength', '1');
+    path.animate({ strokeDasharray: ['1', '1'], strokeDashoffset: [0, up ? -1 : 1] }, timing);
+  }
+  for (const element of elementsOf(tree)) {
+    const { source, data } = drawnAs(element);
+    if (source || data.type === 'union' || !away.get(data.id)) continue;
+    const timing = { delay: until(away.get(data.id)!), duration: 200, easing: 'ease-in', fill: 'both' } as const;
+    element.querySelectorAll(':scope > :not(.pet, .leash), .pet > *').forEach(part => part.animate({ scale: [1, 0] }, timing));
+    element.querySelectorAll('.leash').forEach(leash => leash.animate({ opacity: [1, 0] }, timing));
+  }
+  return time + 200;
+}
+
 /** Fades something in or out in one place. The library would pile up everyone a filter shows or hides on one person. */
 function fade(element: Element, place: Keyframe, shown: boolean) {
   element.animate([place, place], MOVE * 1.2);
@@ -216,7 +261,7 @@ function fade(element: Element, place: Keyframe, shown: boolean) {
 }
 
 /** After a change, lines that only changed shape bend into their new one, and new lines sprout out of whoever was there before. A filter fades them instead. */
-function sprout(tree: FamilyTree, people: People, before: Map<string, string>, known: string[], filtered: boolean) {
+function sprout(tree: FamilyTree, people: People, before: Map<string, string>, known: string[], filtered = false, wait = MOVE * .85) {
   const now = new Set((tree.data.links as string[][]).map(link => link.join('>')));
   const links = linksOf(tree).filter(({ key, path }) => {
     // Whatever is left of the change before this one.
@@ -255,18 +300,12 @@ function sprout(tree: FamilyTree, people: People, before: Map<string, string>, k
     }
     return;
   }
-  while (fresh.length) {
-    const next = fresh.findIndex(({ source, target }) => away.has(source.data.id) || away.has(target.data.id));
-    if (next < 0) break;
-    const [{ path, source, target }] = fresh.splice(next, 1);
-    const up = !away.has(source.data.id);
-    const start = away.get((up ? target : source).data.id)!;
+  const grown = spread(fresh, away);
+  const speed = Math.max(SPEED, Math.max(...away.values()) / LONGEST);
+  for (const { path, source, target, up, start, length } of grown) {
     const shape = familyLine({ source, target });
-    const length = svgElement<SVGPathElement>('path', { d: shape }).getTotalLength();
-    const far = (up ? source : target).data.id;
-    if (!away.has(far)) away.set(far, start + length);
     // The others have nearly made room by then.
-    const timing = { delay: MOVE * .85 + start / SPEED * 1000, duration: length / SPEED * 1000, fill: 'backwards' } as const;
+    const timing = { delay: wait + start / speed * 1000, duration: length / speed * 1000, fill: 'backwards' } as const;
     path.animate({ d: [`path("${shape}")`, `path("${shape}")`] }, { duration: MOVE + timing.delay + timing.duration });
     if (path.dataset.join) {
       path.animate({ opacity: [0, 1] }, timing);
@@ -277,8 +316,10 @@ function sprout(tree: FamilyTree, people: People, before: Map<string, string>, k
   }
 
   Object.keys(people).filter(id => !known.includes(id)).forEach(id => {
-    arriving.set(id, MOVE * .85 + (away.get(id) ?? 0) / SPEED * 1000);
-    setTimeout(() => arriving.delete(id), 3000);
+    const arrival = wait + (away.get(ownerOf(people, id) ?? id) ?? 0) / speed * 1000;
+    arriving.set(id, arrival);
+    // Whoever has arrived stays, also when they are dressed again.
+    setTimeout(() => arriving.delete(id), arrival + 500);
   });
 }
 
@@ -339,6 +380,8 @@ export default function TreeCanvas({ people, everyone, selected, fileUrl, onSele
   const family = useRef(everyone);
   /** The width the tree had until now. Removing someone closes the panel, which widens it. */
   const width = useRef(0);
+  /** Does the rest of a fold at once, when something else needs the tree. */
+  const finishFold = useRef(() => {});
 
   // The library needs a browser, so it cannot load while the server prepares the page.
   useEffect(() => {
@@ -363,6 +406,8 @@ export default function TreeCanvas({ people, everyone, selected, fileUrl, onSele
       });
       // A hand that shakes while it clicks is not dragging the tree.
       viewOf(drawing).zoom.clickDistance(6);
+      // Straight, like everyone on the tree moves, so that someone can stay in place while the tree changes around them.
+      viewOf(drawing).zoom.interpolate((from, to) => at => from.map((value, i) => value + (to[i] - value) * at));
       setTree(drawing);
     });
     return () => {
@@ -406,6 +451,7 @@ export default function TreeCanvas({ people, everyone, selected, fileUrl, onSele
 
   useEffect(() => {
     if (!tree) return;
+    finishFold.current();
     if (loaded.current !== people) {
       const [known, before] = [Object.keys(loaded.current ?? {}), shapesOf(tree)];
       throwOut(tree, known.filter(id => !everyone[id]), width.current / 2);
@@ -440,9 +486,36 @@ export default function TreeCanvas({ people, everyone, selected, fileUrl, onSele
   }, [tree, fileUrl, language]);
 
   const toggleFold = () => {
-    tree!.nodeClickHandler(nodeOf(selected)!);
-    dress(tree!, people, selected, fileUrl);
+    finishFold.current();
+    const node = nodeOf(selected)!;
+    const visible = () => Object.fromEntries(Object.entries(people).filter(([id]) => nodesOf(tree!).some(each => each.data.visible && each.data.id === (ownerOf(people, id) ?? id))));
+    const [known, before, { x, y }] = [Object.keys(visible()), shapesOf(tree!), node];
+    const places = new Map(nodesOf(tree!).filter(each => each.data.visible).map(each => [each, each.x - x]));
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const isFolding = !node.extendable;
+    node.click();
     showFold();
+    const finish = () => {
+      clearTimeout(timer);
+      finishFold.current = () => {};
+      tree!.render(node);
+      if (isFolding) {
+        for (const element of elementsOf(tree!)) {
+          const { source, target, data } = drawnAs(element) as unknown as { source?: TreeNode; target?: TreeNode; data: { visible?: boolean } };
+          if (source && target ? !source.data.visible || !target.data.visible : !data.visible) element.remove();
+        }
+      }
+      dress(tree!, people, selected, fileUrl);
+      if (!isFolding && !still) {
+        const makesRoom = [...places].some(([each, from]) => Math.abs(each.x - node.x - from) > 20);
+        sprout(tree!, visible(), before, known, false, makesRoom ? undefined : 100);
+        dress(tree!, people, selected, fileUrl);
+      }
+      const { svg, zoom } = viewOf(tree!);
+      zoom.transform(svg.transition().duration(still ? 0 : MOVE), svg.node().__zoom.translate(x - node.x, y - node.y));
+    };
+    const timer = setTimeout(finish, isFolding && !still ? drawBack(tree!, node.data.id) : 0);
+    finishFold.current = finish;
   };
   const hovered = useRef<string | null>(null);
   const hover = (event: PointerEvent) => {

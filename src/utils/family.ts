@@ -16,6 +16,11 @@ export function webAddress(text: string): URL | null {
   }
 }
 
+/** Someone nobody has named yet, such as the parent two siblings share. */
+const UNKNOWN = '?';
+const isUnknown = (person: Person) => person.name === UNKNOWN;
+export const nameOf = (person: Person) => (isUnknown(person) ? t('Unknown') : person.name);
+
 export const year = (date: string) => date.match(/\d{4}/)?.[0] ?? '';
 
 /** 5/12/1932 and 05121932 become 05-12-1932. Anything else is left as it is. */
@@ -46,6 +51,7 @@ const lastWord = (name: string) => name.trim().split(/\s+/).slice(1).pop() ?? ''
 /** People saved before the form had two name fields have only a full name, whose last word is the last name. */
 export const lastNameOf = (person: Person) => person.lastName ?? (person.kind || person.sample ? '' : lastWord(person.name));
 export const firstNameOf = (person: Person) => {
+  if (isUnknown(person)) return '';
   const last = lastNameOf(person);
   return last ? person.name.slice(0, -last.length - 1) : person.name;
 };
@@ -202,11 +208,31 @@ export function savePerson(people: People, id: string, person: Person, childId?:
     changes[other] = unlink(people[other], id, ['partners', 'former']);
   }
   if (childId) {
-    const child = people[childId];
-    changes[childId] = { ...child, parents: [...parentsOf(people, childId), id].slice(0, 2) };
+    // Brothers and sisters with the same parents get the new one too, or they would become half-siblings.
+    const parents = parentsOf(people, childId);
+    const same = siblingsOf(people, childId).filter(other => other !== id && String(parentsOf(people, other).sort()) === String([...parents].sort()));
+    for (const child of [childId, ...same]) {
+      changes[child] = { ...people[child], parents: [...new Set([...parents, id])].slice(0, 2) };
+    }
   }
   return changes;
 }
+
+/** Unnamed people who have to come along, because someone new is related through them: siblings through a parent, step-siblings through a step-parent. */
+export interface Between { child: string; parent?: string; stepParent?: string }
+
+export function addBetween(people: People, { child, parent, stepParent }: Between): Changes {
+  const changes: Changes = {};
+  const parents = [...parentsOf(people, child), ...(parent ? [parent] : [])].slice(0, 2);
+  if (parent) {
+    changes[parent] = { ...EMPTY_PERSON, name: UNKNOWN };
+    changes[child] = { ...people[child], parents };
+  }
+  if (stepParent) changes[stepParent] = { ...EMPTY_PERSON, name: UNKNOWN, partners: [parents[0]] };
+  return changes;
+}
+
+export const unknownIn = (people: People, ids: string[]) => ids.find(id => isUnknown(people[id]));
 
 export function deletePeople(people: People, ids: string[]): Changes {
   const changes: Changes = {};

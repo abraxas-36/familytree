@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import type { People, Person, WebLink } from '@/types/family';
-import { childrenOf, descendantsOf, isoDate, lifespan, parentAsLeft, parentAsOf, tidyDate } from '@/utils/family';
+import { type Between, childrenOf, descendantsOf, isoDate, lifespan, nameOf, parentAsLeft, parentAsOf, tidyDate } from '@/utils/family';
 import { t, type Text } from '@/utils/language';
 import NameFields, { tidyName } from './NameFields';
 import Ring from './Ring';
@@ -13,6 +13,7 @@ export interface Draft {
   personId?: string;
   /** Set when the new person is a parent of someone already in the tree. */
   childId?: string;
+  between?: Between;
   /** Whether to ask for a mother or father, or for a woman or man. */
   asks?: 'parent' | 'partner';
   person: Person;
@@ -29,7 +30,7 @@ interface Props {
 
 const PARENTS = [['mother', 'Mother', 'Woman'], ['father', 'Father', 'Man']] as const;
 
-const label = (person: Person) => [person.name, lifespan(person)].filter(Boolean).join(', ');
+const label = (person: Person) => [nameOf(person), lifespan(person)].filter(Boolean).join(', ');
 
 export default function PersonForm({ people, draft, fileUrl, onDirty, onSave, onCancel }: Props) {
   const [person, setPerson] = useState(draft.person);
@@ -109,7 +110,7 @@ export default function PersonForm({ people, draft, fileUrl, onDirty, onSave, on
     </label>
   );
 
-  const relative = (id: string) => <span className="kin" key={id}><Ring person={people[id]} fileUrl={fileUrl} />{people[id].name}</span>;
+  const relative = (id: string) => <span className="kin" key={id}><Ring person={people[id]} fileUrl={fileUrl} />{nameOf(people[id])}</span>;
   const isMother = (id: string) => Number(parentAsOf(people, id) === 'mother');
   const parents = person.parents.filter(id => people[id]).sort((a, b) => isMother(b) - isMother(a));
   const beside = isPet ? parents[0] : person.partners.find(id => people[id] && !person.former.includes(id));
@@ -170,13 +171,13 @@ export default function PersonForm({ people, draft, fileUrl, onDirty, onSave, on
         <summary>{t('Partners')}</summary>
         {person.partners.filter(id => people[id]).map(id => (
           <div className="partner-row" key={id}>
-            <span>{people[id].name}</span>
-            <select aria-label={t('Status with {0}', people[id].name)} value={person.former.includes(id) ? 'former' : 'current'}
+            <span>{nameOf(people[id])}</span>
+            <select aria-label={t('Status with {0}', nameOf(people[id]))} value={person.former.includes(id) ? 'former' : 'current'}
               onChange={event => setFormer(id, event.target.value === 'former')}>
               <option value="current">{t('Current')}</option>
               <option value="former">{t('Former')}</option>
             </select>
-            <button type="button" className="icon" aria-label={t('Unlink {0}', people[id].name)} onClick={() => removePartner(id)}>×</button>
+            <button type="button" className="icon" aria-label={t('Unlink {0}', nameOf(people[id]))} onClick={() => removePartner(id)}>×</button>
           </div>
         ))}
         <select aria-label={t('Link a partner')} value="" onChange={event => change({ partners: [...person.partners, event.target.value] })}>

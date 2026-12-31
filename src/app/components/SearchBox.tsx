@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { People } from '@/types/family';
-import { lifespan, searchPeople } from '@/utils/family';
+import { lifespan, nameOf, searchPeople } from '@/utils/family';
 import { t } from '@/utils/language';
 
 export default function SearchBox({ people, onSelect }: { people: People; onSelect: (id: string) => void }) {
@@ -19,7 +19,7 @@ export default function SearchBox({ people, onSelect }: { people: People; onSele
         <div className="results">
           {found.map(id => (
             <button type="button" key={id} onClick={() => choose(id)}>
-              {people[id].name}<small>{lifespan(people[id])}</small>
+              {nameOf(people[id])}<small>{lifespan(people[id])}</small>
             </button>
           ))}
           {!found.length && <p>{t('No one matches that.')}</p>}

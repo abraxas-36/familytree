@@ -1,6 +1,6 @@
 import { type ChangeEvent, type FormEvent, useEffect, useState } from 'react';
 import type { FamilyFile, FileKind, People, Person } from '@/types/family';
-import { lifespan, parentAsOf, parentsOf, relationsOf, webAddress } from '@/utils/family';
+import { lifespan, nameOf, parentAsOf, parentsOf, relationsOf, unknownIn, webAddress } from '@/utils/family';
 import { acceptFor, isImage } from '@/utils/files';
 import { relation, t, type Text } from '@/utils/language';
 import ConfirmButton from './ConfirmButton';
@@ -60,14 +60,9 @@ export default function PersonPanel({ people, id, canEdit, fileUrl, onSelect, on
   const count = person.files.length;
   const parents = parentsOf(people, id);
   const relations = [...relationsOf(people, id)];
-  const addable: [Relative, Text, boolean][] = [
-    ['parent', 'Parent', parents.length < 2],
-    ['partner', 'Partner', true],
-    ['child', 'Child', true],
-    ['sibling', 'Sibling', parents.length > 0],
-    ['step-parent', 'Step-parent', parents.length > 0],
-    ['step-sibling', 'Step-sibling', parents.length > 0],
-    ['pet', 'Pet', true],
+  const addable: [Relative, Text][] = [
+    ...(parents.length < 2 || unknownIn(people, parents) ? [['parent', 'Parent']] as [Relative, Text][] : []),
+    ['partner', 'Partner'], ['child', 'Child'], ['sibling', 'Sibling'], ['step-parent', 'Step-parent'], ['step-sibling', 'Step-sibling'], ['pet', 'Pet'],
   ];
   const isPet = person.kind === 'pet';
   const links = (person.links ?? []).map(link => ({ ...link, address: webAddress(link.url) }));
@@ -84,7 +79,7 @@ export default function PersonPanel({ people, id, canEdit, fileUrl, onSelect, on
       {person.portrait && (
         <div className="cover">
           {/* eslint-disable-next-line @next/next/no-img-element -- private files, already scaled down on upload */}
-          <img src={fileUrl(person.portrait)} alt={t('Portrait of {0}', person.name)} draggable={false} />
+          <img src={fileUrl(person.portrait)} alt={t('Portrait of {0}', nameOf(person))} draggable={false} />
         </div>
       )}
       <div className="details">
@@ -98,10 +93,10 @@ export default function PersonPanel({ people, id, canEdit, fileUrl, onSelect, on
           <h2>
             {canEdit ? (
               <button title={t('Change the name')} onClick={() => setRenaming(true)}>
-                {person.name}
+                {nameOf(person)}
                 <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 17l1-4L14 3l3 3L7 16z" /></svg>
               </button>
-            ) : person.name}
+            ) : nameOf(person)}
           </h2>
         )}
         <p className="life">{[isPet && t('Pet'), lifespan(person)].filter(Boolean).join(', ')}</p>
@@ -114,7 +109,7 @@ export default function PersonPanel({ people, id, canEdit, fileUrl, onSelect, on
           <ul>
             {relations.map(([other, role]) => (
               <li key={other}>
-                <button onClick={() => onSelect(other)}><Ring person={people[other]} fileUrl={fileUrl} /><b>{people[other].name}</b><small>{relation(role, parentAsOf(people, other))}</small></button>
+                <button onClick={() => onSelect(other)}><Ring person={people[other]} fileUrl={fileUrl} /><b>{nameOf(people[other])}</b><small>{relation(role, parentAsOf(people, other))}</small></button>
               </li>
             ))}
           </ul>
@@ -122,8 +117,7 @@ export default function PersonPanel({ people, id, canEdit, fileUrl, onSelect, on
             <details key={id}>
               <summary>{t('Add a relative')}</summary>
               <div className="choices">
-                {addable.filter(([, , possible]) => possible)
-                  .map(([relative, title]) => <button key={relative} onClick={() => onAddRelative(relative)}>{t(title)}</button>)}
+                {addable.map(([relative, title]) => <button key={relative} onClick={() => onAddRelative(relative)}>{t(title)}</button>)}
               </div>
             </details>
           )}
