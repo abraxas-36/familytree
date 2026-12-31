@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import '../src/app/globals.css';
 import FamilyApp from '../src/app/components/FamilyApp';
 import type { Person } from '../src/types/family';
+import { t } from '../src/utils/language';
 import type { Store } from '../src/utils/store';
 
 interface Snapshot { docs: { id: string; data(): Person }[]; metadata: { fromCache: boolean } }
@@ -22,14 +23,14 @@ declare global {
 const pageStore = (db: Db, assets: Assets | null): Store => ({
   canEdit: !!assets,
   subscribe(onTree, onError) {
-    const slow = setTimeout(() => onError('The family cannot be reached yet. Still trying…'), 10000);
+    const slow = setTimeout(() => onError(t('The family cannot be reached yet. Still trying…')), 10000);
     const stop = db.collection('people').onSnapshot(({ docs, metadata }) => {
       if (metadata.fromCache && !docs.length) return;
       clearTimeout(slow);
       onTree({ people: Object.fromEntries(docs.map(doc => [doc.id, doc.data()])) });
     }, error => {
       clearTimeout(slow);
-      onError(`The tree stopped updating: ${error.message}`);
+      onError(t('The tree stopped updating: {0}', error.message));
     });
     return () => { clearTimeout(slow); stop(); };
   },
@@ -52,7 +53,7 @@ async function start() {
   const capability = async (name: string) => window.claude?.use(name).catch(() => null) ?? null;
   const [db, assets] = await Promise.all([capability('db'), capability('assets')]) as [Db | null, Assets | null];
   createRoot(document.getElementById('root')!).render(
-    db ? <FamilyApp store={pageStore(db, assets)} /> : <main className="centred"><p>Sign in to claude.ai to open this family tree.</p></main>,
+    db ? <FamilyApp store={pageStore(db, assets)} /> : <main className="centred"><p>{t('Sign in to claude.ai to open this family tree.')}</p></main>,
   );
 }
 start();

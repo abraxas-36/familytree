@@ -2,10 +2,12 @@ import type { FamilyTree } from '@benportner/js_family_tree';
 import { KeyboardEvent, MouseEvent, PointerEvent, useCallback, useEffect, useRef, useState } from 'react';
 import type { People } from '@/types/family';
 import { bloodlineOf, homePetsOf, initialsOf, kinOf, lifespan, ownerOf, relationsOf } from '@/utils/family';
+import { relation, t, type Text } from '@/utils/language';
 import {
   BELOW_NAME, bloodLinks, edgesOf, familyLine, JOIN, type Join, keepCouplesTogether, litLinks, PET_RADIUS, petPlace, petSideOf, placeTogether, RADIUS, radiusOf, toGraph,
   type TreeNode,
 } from '@/utils/graph';
+import { useLanguage } from './LanguageSwitch';
 
 interface Props {
   people: People;
@@ -75,7 +77,7 @@ function dress(tree: FamilyTree, people: People, selected: string | null, fileUr
 
   const dressOne = (element: SVGElement, id: string, radius: number) => {
     const person = people[id];
-    const role = relations?.get(id) ?? '';
+    const role = relations?.has(id) ? relation(relations.get(id)!, person) : '';
     element.dataset.person = id;
     element.dataset.state = stateOf(id);
     element.setAttribute('role', 'button');
@@ -167,10 +169,12 @@ function trace(tree: FamilyTree, people: People, id: string | null) {
 }
 
 export default function TreeCanvas({ people, selected, fileUrl, onSelect }: Props) {
+  const language = useLanguage();
   const box = useRef<HTMLDivElement>(null);
   const [tree, setTree] = useState<FamilyTree | null>(null);
-  const [fold, setFold] = useState('');
+  const [fold, setFold] = useState<Text | ''>('');
   const loaded = useRef<People | null>(null);
+  const open = useRef(selected);
 
   // The library needs a browser, so it cannot load while the server prepares the page.
   useEffect(() => {
@@ -230,13 +234,14 @@ export default function TreeCanvas({ people, selected, fileUrl, onSelect }: Prop
   const nodeOf = useCallback((id: string | null) => nodesOf(tree!).find(node => node.data.id === (people[id ?? ''] && ownerOf(people, id!) || id)), [tree, people]);
   const showFold = useCallback(() => {
     const node = nodeOf(selected);
-    setFold(!node ? '' : node.extendable ? 'Unfold' : node.insertedNodes.length ? 'Fold' : '');
+    setFold(!node ? '' : node.extendable ? 'Unfold branch' : node.insertedNodes.length ? 'Fold branch' : '');
   }, [nodeOf, selected]);
 
   useEffect(() => {
     if (!tree) return;
     if (loaded.current !== people) load(tree, people, selected);
     loaded.current = people;
+    open.current = selected;
     const node = nodeOf(selected);
     if (node && !node.data.visible) {
       unfoldAll(tree);
@@ -250,6 +255,11 @@ export default function TreeCanvas({ people, selected, fileUrl, onSelect }: Prop
       frame(near, node, Math.max(.6, viewOf(tree).svg.node().__zoom.k), .5);
     } else fit(.6);
   }, [tree, people, selected, fileUrl, nodeOf, showFold, frame, fit]);
+
+  // Names stay where they are when only the language changes.
+  useEffect(() => {
+    if (tree && loaded.current) dress(tree, loaded.current, open.current, fileUrl);
+  }, [tree, fileUrl, language]);
 
   const toggleFold = () => {
     tree!.nodeClickHandler(nodeOf(selected)!);
@@ -280,10 +290,10 @@ export default function TreeCanvas({ people, selected, fileUrl, onSelect }: Prop
       <div className="tree" onClick={click} onKeyDown={press} onPointerOver={hover} onPointerLeave={hover}><div ref={box} /></div>
       {tree && (
         <div className="zoom">
-          {fold && <button onClick={toggleFold}>{fold} branch</button>}
-          <button aria-label="Zoom out" onClick={() => zoomBy(1 / 1.3)}>−</button>
-          <button aria-label="Zoom in" onClick={() => zoomBy(1.3)}>+</button>
-          <button onClick={() => fit()}>Fit</button>
+          {fold && <button onClick={toggleFold}>{t(fold)}</button>}
+          <button aria-label={t('Zoom out')} onClick={() => zoomBy(1 / 1.3)}>−</button>
+          <button aria-label={t('Zoom in')} onClick={() => zoomBy(1.3)}>+</button>
+          <button onClick={() => fit()}>{t('Fit')}</button>
         </div>
       )}
     </>

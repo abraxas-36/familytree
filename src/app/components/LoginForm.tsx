@@ -1,8 +1,11 @@
 'use client';
 
 import { FormEvent, useState } from 'react';
+import { t } from '@/utils/language';
+import LanguageSwitch, { useLanguage } from './LanguageSwitch';
 
 export default function LoginForm() {
+  useLanguage();
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
 
@@ -14,7 +17,7 @@ export default function LoginForm() {
       body: JSON.stringify({ password }),
     }).catch(() => null);
     if (response?.ok) location.reload();
-    else setError(response?.status === 401 ? 'That password is not right.' : 'The server could not be reached.');
+    else setError(t(response?.status === 401 ? 'That password is not right.' : 'The server could not be reached.'));
   };
 
   return (
@@ -22,13 +25,14 @@ export default function LoginForm() {
       <h1>Thum</h1>
       <form onSubmit={submit}>
         <label>
-          Password
+          {t('Password')}
           <input type="password" autoComplete="current-password" autoFocus required value={password}
             onChange={event => setPassword(event.target.value)} />
         </label>
-        <button className="primary">Open</button>
+        <button className="primary">{t('Open')}</button>
         {error && <p role="alert">{error}</p>}
       </form>
+      <LanguageSwitch />
     </main>
   );
 }

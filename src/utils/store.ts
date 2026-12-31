@@ -1,5 +1,6 @@
 import type { Changes, Tree } from '@/types/family';
 import { applyChanges } from './family';
+import { t } from './language';
 
 /** Everything the interface needs from wherever the family is kept. */
 export interface Store {
@@ -18,7 +19,7 @@ async function request(url: string, init?: RequestInit): Promise<Response> {
   if (response.status === 401) location.reload();
   if (!response.ok) {
     const body = await response.json().catch(() => null);
-    throw new Error(body?.error ?? `the server answered ${response.status}`);
+    throw new Error(body?.error ?? t('the server answered {0}', response.status));
   }
   return response;
 }

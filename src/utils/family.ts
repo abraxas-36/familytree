@@ -1,4 +1,5 @@
 import type { Changes, People, Person } from '@/types/family';
+import { t } from './language';
 
 export const EMPTY_PERSON: Person = {
   name: '', birthName: '', born: '', died: '', birthplace: '', notes: '',
@@ -36,8 +37,8 @@ export function lifespan({ born, died }: Person): string {
   const from = year(born);
   const to = year(died);
   if (from && to) return `${from}–${to}`;
-  if (from) return `b. ${from}`;
-  return to ? `d. ${to}` : '';
+  if (from) return t('b. {0}', from);
+  return to ? t('d. {0}', to) : '';
 }
 
 const lastWord = (name: string) => name.trim().split(/\s+/).slice(1).pop() ?? '';

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { People, Person, Tree } from '../src/types/family';
 import { applyChanges, deletePeople, EMPTY_PERSON, firstNameOf, initialsOf, isoDate, kinOf, lastNameOf, namesIn, peopleNamed, partnersOf, relationsOf, savePerson, webAddress, searchPeople, siblingsOf, tidyDate } from '../src/utils/family';
+import { chooseLanguage, relation } from '../src/utils/language';
 import { bloodLinks, keepCouplesTogether, litLinks, placeTogether, SPACE, toGraph } from '../src/utils/graph';
 
 const sample: Tree = JSON.parse(readFileSync('config/sample-family.json', 'utf8'));
@@ -170,4 +171,17 @@ test('a direct bloodline runs outward through ancestors and descendants only', (
   assert.deepEqual(linkOf('mother', own), { order: 0, up: false });
   assert.deepEqual(linkOf(own, 'you'), { order: 1, up: false });
   assert.deepEqual([linkOf('father', own), linkOf(parents, 'aunt')], [null, null]);
+});
+
+test('relationships name a mother or father, in English and German', () => {
+  const [mother, unknown] = [person({ parentAs: 'mother' }), person({})];
+  const roles = (who: typeof mother) => ['Parent', 'Step-parent', 'Great-grandparent', 'Sibling'].map(role => relation(role, who));
+  assert.deepEqual(roles(mother), ['Mother', 'Stepmother', 'Great-grandmother', 'Sibling']);
+  assert.deepEqual(roles(unknown), ['Parent', 'Step-parent', 'Great-grandparent', 'Sibling']);
+  chooseLanguage('de');
+  assert.deepEqual(roles(mother), ['Mutter', 'Stiefmutter', 'Urgroßmutter', 'Geschwister']);
+  assert.equal(relation('Great-great-grandchild', unknown), 'Ururenkelkind');
+  assert.equal(relation('Great-aunt or uncle', unknown), 'Großtante oder Großonkel');
+  assert.equal(relation('Great-great-niece or nephew', unknown), 'Urgroßnichte oder Urgroßneffe');
+  chooseLanguage('en');
 });

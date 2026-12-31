@@ -1,15 +1,20 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import type { People, Person, WebLink } from '@/types/family';
 import { descendantsOf, isoDate, lifespan, tidyDate } from '@/utils/family';
+import { t, type Text } from '@/utils/language';
 import NameFields, { tidyName } from './NameFields';
 import Ring from './Ring';
 
 /** What the form was opened for. personId is missing for someone new. */
 export interface Draft {
-  heading: string;
+  heading: Text;
+  /** The names that go into the heading. */
+  of?: string[];
   personId?: string;
   /** Set when the new person is a parent of someone already in the tree. */
   childId?: string;
+  /** Asks whether they are a mother or a father. */
+  isParent?: boolean;
   person: Person;
 }
 
@@ -21,6 +26,8 @@ interface Props {
   onSave: (person: Person) => Promise<void>;
   onCancel: () => void;
 }
+
+const PARENTS = [['mother', 'Mother'], ['father', 'Father']] as const;
 
 const label = (person: Person) => [person.name, lifespan(person)].filter(Boolean).join(', ');
 
@@ -63,13 +70,13 @@ export default function PersonForm({ people, draft, fileUrl, onDirty, onSave, on
     setSaving(false);
   };
 
-  const text = (field: 'birthName' | 'birthplace', title: string, placeholder = '') => (
+  const text = (field: 'birthName' | 'birthplace', title: Text, placeholder?: Text) => (
     <label className="row">
-      {title}
-      <input value={person[field]} placeholder={placeholder} maxLength={200} autoComplete="off" onChange={event => change({ [field]: event.target.value })} />
+      {t(title)}
+      <input value={person[field]} placeholder={placeholder && t(placeholder)} maxLength={200} autoComplete="off" onChange={event => change({ [field]: event.target.value })} />
     </label>
   );
-  const date = (field: 'born' | 'died', title: string) => {
+  const date = (field: 'born' | 'died', title: Text) => {
     const value = person[field];
     const tidy = tidyDate(value);
     // Dates saved before there was a set format stay as they are until someone changes them.
@@ -77,23 +84,23 @@ export default function PersonForm({ people, draft, fileUrl, onDirty, onSave, on
     const valid = !tidy || value === saved || /^\d{4}$/.test(tidy) || isoDate(tidy);
     return (
       <label className="row date">
-        {title}
-        <input value={value} placeholder="MM-DD-YYYY or year" maxLength={200} inputMode="numeric" autoComplete="off"
-          ref={input => { input?.setCustomValidity(valid ? '' : 'Use MM-DD-YYYY, such as 05-12-1932, or only the year.'); }}
+        {t(title)}
+        <input value={value} placeholder={t('MM-DD-YYYY or year')} maxLength={200} inputMode="numeric" autoComplete="off"
+          ref={input => { input?.setCustomValidity(valid ? '' : t('Use MM-DD-YYYY, such as 05-12-1932, or only the year.')); }}
           onChange={event => change({ [field]: event.target.value })} onBlur={() => { if (tidy !== value) change({ [field]: tidy }); }} />
         <span>
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 4.5h15v13h-15zM2.5 8.5h15M6.5 2v4M13.5 2v4" /></svg>
-          <input type="date" aria-label={`${title}: choose from a calendar`} title="Choose from a calendar" tabIndex={-1} value={isoDate(tidy)}
+          <input type="date" aria-label={t('{0}: choose from a calendar', t(title))} title={t('Choose from a calendar')} tabIndex={-1} value={isoDate(tidy)}
             onChange={event => change({ [field]: event.target.value.replace(/^(\d+)-(\d+)-(\d+)$/, '$2-$3-$1') })} />
         </span>
       </label>
     );
   };
-  const parent = (index: number, title: string) => (
+  const parent = (index: number, title: Text) => (
     <label className="row">
-      {title}
+      {t(title)}
       <select value={person.parents[index] ?? ''} onChange={event => setParent(index, event.target.value)}>
-        <option value="">None</option>
+        <option value="">{t('None')}</option>
         {possibleParents.filter(id => id !== person.parents[1 - index])
           .map(id => <option key={id} value={id}>{label(people[id])}</option>)}
       </select>
@@ -106,7 +113,7 @@ export default function PersonForm({ people, draft, fileUrl, onDirty, onSave, on
 
   return (
     <form className="person-form" onSubmit={submit}>
-      <h2>{draft.heading}</h2>
+      <h2>{t(draft.heading, (draft.of ?? []).join(t(' and ')))}</h2>
       <div className={`place ${person.kind ?? ''}`}>
         {!isPet && parents.length > 0 && <><div className="couple">{parents.map(relative)}</div><i /></>}
         <div className="couple">
@@ -116,59 +123,67 @@ export default function PersonForm({ people, draft, fileUrl, onDirty, onSave, on
         <NameFields person={person} onChange={change} />
         {draft.childId && people[draft.childId] && <><i />{relative(draft.childId)}</>}
       </div>
+      {draft.isParent && (
+        <div className="choices" role="group" aria-label={t('Mother or father')}>
+          {PARENTS.map(([parentAs, title]) => (
+            <button type="button" key={parentAs} aria-pressed={person.parentAs === parentAs}
+              onClick={() => change({ parentAs: person.parentAs === parentAs ? undefined : parentAs })}>{t(title)}</button>
+          ))}
+        </div>
+      )}
       {date('born', 'Born')}
       {date('died', 'Died')}
       {!isPet && text('birthplace', 'Birthplace')}
       {!isPet && text('birthName', 'Maiden name', 'Last name at birth, if different')}
       <label className="row">
-        Story
+        {t('Story')}
         <textarea value={person.notes} rows={2} maxLength={20000} onChange={event => change({ notes: event.target.value })} />
       </label>
       {/* A closed section would hide the field that stops the form from saving. */}
       <details open={draft.person.links?.some(link => !link.url) || undefined} onInvalidCapture={event => { event.currentTarget.open = true; }}>
-        <summary>Websites and work</summary>
+        <summary>{t('Websites and work')}</summary>
         {links.map((link, i) => (
           <div className="link-row" key={i}>
-            <input aria-label="Title" placeholder="Title or workplace" value={link.title} maxLength={200} autoFocus={!link.url}
+            <input aria-label={t('Title')} placeholder={t('Title or workplace')} value={link.title} maxLength={200} autoFocus={!link.url}
               onChange={event => setLink(i, { title: event.target.value })} />
-            <button type="button" className="icon" aria-label={`Remove link ${link.title || i + 1}`}
+            <button type="button" className="icon" aria-label={t('Remove link {0}', link.title || i + 1)}
               onClick={() => change({ links: links.filter((_, other) => other !== i) })}>×</button>
-            <input aria-label="Web address" type="url" placeholder="example.com" value={link.url} maxLength={2000} required
-              pattern="[Hh][Tt][Tt][Pp][Ss]?://.+" title="A web address, such as https://example.com"
+            <input aria-label={t('Web address')} type="url" placeholder="example.com" value={link.url} maxLength={2000} required
+              pattern="[Hh][Tt][Tt][Pp][Ss]?://.+" title={t('A web address, such as https://example.com')}
               onChange={event => setLink(i, { url: event.target.value })}
               onBlur={() => { if (link.url && !/^[a-z]+:/i.test(link.url)) setLink(i, { url: `https://${link.url.trim()}` }); }} />
-            <input aria-label="Role or years" placeholder="Role or years, if any" value={link.note} maxLength={200}
+            <input aria-label={t('Role or years')} placeholder={t('Role or years, if any')} value={link.note} maxLength={200}
               onChange={event => setLink(i, { note: event.target.value })} />
           </div>
         ))}
-        <button type="button" className="link" onClick={() => change({ links: [...links, { title: '', note: '', url: '' }] })}>Add link</button>
+        <button type="button" className="link" onClick={() => change({ links: [...links, { title: '', note: '', url: '' }] })}>{t('Add link')}</button>
       </details>
       {!draft.childId && <details>
-        <summary>{isPet ? 'Owners' : 'Parents'}</summary>
+        <summary>{t(isPet ? 'Owners' : 'Parents')}</summary>
         {parent(0, isPet ? 'Owner' : 'Parent')}
         {parent(1, isPet ? 'Other owner' : 'Other parent')}
       </details>}
       {!isPet && <details>
-        <summary>Partners</summary>
+        <summary>{t('Partners')}</summary>
         {person.partners.filter(id => people[id]).map(id => (
           <div className="partner-row" key={id}>
             <span>{people[id].name}</span>
-            <select aria-label={`Status with ${people[id].name}`} value={person.former.includes(id) ? 'former' : 'current'}
+            <select aria-label={t('Status with {0}', people[id].name)} value={person.former.includes(id) ? 'former' : 'current'}
               onChange={event => setFormer(id, event.target.value === 'former')}>
-              <option value="current">Current</option>
-              <option value="former">Former</option>
+              <option value="current">{t('Current')}</option>
+              <option value="former">{t('Former')}</option>
             </select>
-            <button type="button" className="icon" aria-label={`Unlink ${people[id].name}`} onClick={() => removePartner(id)}>×</button>
+            <button type="button" className="icon" aria-label={t('Unlink {0}', people[id].name)} onClick={() => removePartner(id)}>×</button>
           </div>
         ))}
-        <select aria-label="Link a partner" value="" onChange={event => change({ partners: [...person.partners, event.target.value] })}>
-          <option value="">Link someone already in the tree</option>
+        <select aria-label={t('Link a partner')} value="" onChange={event => change({ partners: [...person.partners, event.target.value] })}>
+          <option value="">{t('Link someone already in the tree')}</option>
           {everyone.filter(id => !person.partners.includes(id)).map(id => <option key={id} value={id}>{label(people[id])}</option>)}
         </select>
       </details>}
       <div className="actions">
-        <button className="primary" disabled={saving}>{saving ? 'Saving…' : draft.personId ? 'Save' : 'Add to tree'}</button>
-        <button type="button" className="link" onClick={onCancel}>Cancel</button>
+        <button className="primary" disabled={saving}>{t(saving ? 'Saving…' : draft.personId ? 'Save' : 'Add to tree')}</button>
+        <button type="button" className="link" onClick={onCancel}>{t('Cancel')}</button>
       </div>
     </form>
   );

@@ -14,6 +14,7 @@ const isLinks = (value: unknown) =>
 const isPerson = (value: unknown) =>
   isObject(value) && typeof value.name === 'string'
   && ['undefined', 'string'].includes(typeof value.lastName)
+  && [undefined, 'mother', 'father'].includes(value.parentAs as string | undefined)
   && ['parents', 'partners', 'former', 'files'].every(field => Array.isArray(value[field]))
   && (value.links === undefined || isLinks(value.links));
 
