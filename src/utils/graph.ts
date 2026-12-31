@@ -166,14 +166,14 @@ export const keepCouplesTogether: NonNullable<Options['decross']> = layers => {
   }
 };
 
-export const RADIUS = 26;
-export const PET_RADIUS = 17;
+export const RADIUS = 48;
+export const PET_RADIUS = 26;
 export const radiusOf = (node: TreeNode) => (node.isUnion ? 0 : RADIUS);
 /** Between the middles of two partners, and the extra room around a couple. */
-export const SPACE = 230;
+export const SPACE = 240;
 const MARGIN = 30;
 /** Pets stand beyond their owner's name, a little lower than the owner. */
-const PET = { x: 104, y: 30, next: 80, room: 60 };
+const PET = { x: 124, y: 38, next: 92, room: 64 };
 export const petPlace = (side: number, i: number) => ({ x: side * (PET.x + i * PET.next), y: PET.y });
 const petCount = (node: TreeNode) => (node.data as { pets?: string[] }).pets?.length ?? 0;
 const roomOn = (node: TreeNode, side: number, petSide: number) =>
@@ -251,7 +251,7 @@ export const placeTogether: NonNullable<Options['coord']> = layers => {
   return Math.max(...spots.map(spot => spot.x + room.get(spot)![1]));
 };
 
-export const BELOW_NAME = 92;
+export const BELOW_NAME = 116;
 
 /** Partners are joined circle to circle. Children curve down from the middle of that line, clear of the names. */
 export function familyLine({ source, target }: Parameters<NonNullable<Options['linkPathFunction']>>[0]): string {

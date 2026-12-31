@@ -33,6 +33,9 @@ export const firstNameOf = (person: Person) => {
   const last = lastNameOf(person);
   return last ? person.name.slice(0, -last.length - 1) : person.name;
 };
+/** Shown in a circle until there is a photo. */
+export const initialsOf = (person: Person) =>
+  [person.name, lastNameOf(person)].map(name => [...name.trim()][0]?.toUpperCase() ?? '').join('');
 /** The name at birth can be a full name or only the last name. */
 export const maidenNameOf = (person: Person) => (person.sample ? '' : lastWord(person.birthName) || person.birthName.trim());
 

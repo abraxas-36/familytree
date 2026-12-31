@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { People, Person, Tree } from '../src/types/family';
-import { applyChanges, deletePeople, EMPTY_PERSON, firstNameOf, kinOf, lastNameOf, namesIn, peopleNamed, partnersOf, relationsOf, savePerson, webAddress, searchPeople, siblingsOf } from '../src/utils/family';
+import { applyChanges, deletePeople, EMPTY_PERSON, firstNameOf, initialsOf, kinOf, lastNameOf, namesIn, peopleNamed, partnersOf, relationsOf, savePerson, webAddress, searchPeople, siblingsOf } from '../src/utils/family';
 import { keepCouplesTogether, litLinks, placeTogether, SPACE, toGraph } from '../src/utils/graph';
 
 const sample: Tree = JSON.parse(readFileSync('config/sample-family.json', 'utf8'));
@@ -148,6 +148,7 @@ test('names split into first and last, and filter the tree without cutting anyon
   assert.deepEqual([firstNameOf(people.b), lastNameOf(people.b)], ['Jan', 'van Dyk']);
   assert.deepEqual([firstNameOf(people.c), lastNameOf(people.c)], ['Bo', '']);
   assert.deepEqual([namesIn(people, 'last'), namesIn(people, 'maiden')], [['Smith', 'van Dyk'], ['Berg']]);
+  assert.deepEqual([initialsOf(people.a), initialsOf(people.b), initialsOf(people.c)], ['MS', 'JV', 'B']);
   const smiths = peopleNamed(people, 'last', 'Smith');
   assert.deepEqual(Object.keys(smiths), ['a', 'd', 'rex']);
   assert.ok(connected(smiths));

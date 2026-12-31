@@ -1,7 +1,7 @@
 import type { FamilyTree } from '@benportner/js_family_tree';
 import { KeyboardEvent, MouseEvent, useCallback, useEffect, useRef, useState } from 'react';
 import type { People } from '@/types/family';
-import { homePetsOf, kinOf, lifespan, ownerOf, relationsOf } from '@/utils/family';
+import { homePetsOf, initialsOf, kinOf, lifespan, ownerOf, relationsOf } from '@/utils/family';
 import {
   BELOW_NAME, edgesOf, familyLine, JOIN, type Join, keepCouplesTogether, litLinks, PET_RADIUS, petPlace, petSideOf, placeTogether, RADIUS, radiusOf, toGraph,
   type TreeNode,
@@ -22,7 +22,7 @@ interface View {
 }
 interface Drawn { source?: TreeNode; target?: TreeNode; data: { id: string; join?: Join; type: 'person' | 'union' } }
 
-const LINE = 16;
+const LINE = 18;
 /** The pads of a paw: x, y, width and height. Not one path, because the library takes every path it finds for a line. */
 export const PAW = [[0, 4.5, 5.8, 4.8], [-7.6, -1.3, 2.2, 2.9], [-2.9, -5.8, 2.2, 3], [2.9, -5.8, 2.2, 3], [7.6, -1.3, 2.2, 2.9]];
 const NOTHING = { start: '', persons: {}, unions: {}, links: [] };
@@ -79,14 +79,16 @@ function dress(tree: FamilyTree, people: People, selected: string | null, fileUr
     element.setAttribute('aria-pressed', String(id === open));
     element.setAttribute('aria-label', [person.name, role].filter(Boolean).join(', '));
 
-    element.querySelectorAll('image, .paw, .name-bar').forEach(old => old.remove());
+    element.querySelectorAll('image, .paw, .initials, .name-bar').forEach(old => old.remove());
     if (person.portrait) {
       element.querySelector('circle')!.after(svgElement('image', {
         href: fileUrl(person.portrait), x: -radius, y: -radius, width: radius * 2, height: radius * 2, preserveAspectRatio: 'xMidYMid slice',
         style: `clip-path: circle(${radius - 2}px)`,
       }));
     } else if (person.kind) {
-      element.querySelector('circle')!.after(...PAW.map(([cx, cy, rx, ry]) => svgElement('ellipse', { class: 'paw', cx, cy, rx, ry })));
+      element.querySelector('circle')!.after(...PAW.map(([cx, cy, rx, ry]) => svgElement('ellipse', { class: 'paw', cx, cy, rx, ry, transform: 'scale(1.4)' })));
+    } else {
+      element.querySelector('circle')!.after(svgElement('text', { class: 'initials', y: 12 }, initialsOf(person)));
     }
 
     // Names longer than one line break at the space nearest the middle.
@@ -149,7 +151,7 @@ export default function TreeCanvas({ people, selected, fileUrl, onSelect }: Prop
         orientation: 'vertical',
         transitionDuration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 750,
         // Only the least the library accepts: placeTogether decides the real distances.
-        nodeSize: node => (node.data.isPerson ? [100, 112] : [10, 112]),
+        nodeSize: node => (node.data.isPerson ? [100, 120] : [10, 120]),
         decross: keepCouplesTogether,
         coord: placeTogether,
         linkPathFunction: familyLine,
