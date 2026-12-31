@@ -49,7 +49,7 @@ main h1 { position: absolute; z-index: 5; top: 20px; left: 24px; pointer-events:
 /* The tree runs behind the title and buttons. --strip is the height they take when it is framed. */
 .tree { --strip: 116px; position: absolute; inset: 0; }
 .tree > div { height: 100%; }
-.svg-container svg { display: block; width: 100%; height: 100%; cursor: grab; user-select: none; -webkit-user-select: none; }
+.svg-container svg { display: block; width: 100%; height: 100%; cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
 .svg-container svg:active { cursor: grabbing; }
 .svg-container path { fill: none; stroke: var(--ink); stroke-width: 2px; transition: stroke-width .3s, stroke .3s; }
 .svg-container path[data-join=step] { stroke-dasharray: 7 6; }
@@ -266,24 +266,65 @@ dialog form { display: grid; grid-template-columns: 2fr 1fr auto; gap: 0 12px; a
 
 .message { position: fixed; z-index: 20; bottom: 72px; left: 50%; translate: -50%; width: max-content; max-width: calc(100vw - 32px); padding: 12px 20px; background: #000; color: #fff; border: 1px solid #fff; }
 
-@media (max-width: 760px) {
+.handle { display: none; }
+/* A finger leaves whatever it touched last hovered */
+@media (hover: none) {
+  button:not(.primary):hover, .button:hover { background: none; }
+  :is(.zoom, .name-tabs, .photos) button:hover { background: var(--paper); color: inherit; }
+  .results button:hover { background: var(--paper); color: var(--ink); }
+  .choices [aria-pressed=true]:hover { background: var(--ink); color: var(--paper); }
+  .name-tabs button:not(.current, [aria-pressed=true]):hover, .language button:not([aria-pressed=true]):hover { color: var(--soft); }
+  .svg-container [data-person]:not([data-state=open], :focus-visible):hover > circle { stroke-width: 2.5px; }
+}
+@media (pointer: coarse) {
+  .link { min-height: 44px; }
+  .delete { min-width: 40px; min-height: 40px; border-radius: 20px; }
+}
+
+/* A phone held upright: the panel is a sheet that comes up from below */
+@media (max-width: 760px) and (min-height: 440px) {
   .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
-  aside { width: auto; height: 64dvh; padding: 8px 20px 40px; }
-  aside:has(.person-form) { padding: 24px 24px 0; }
+  aside { width: auto; height: 64dvh; padding: 8px 20px 40px; transition: height .3s cubic-bezier(.2, .8, .2, 1); }
+  aside[data-tall=true] { height: 92dvh; }
+  .handle { position: sticky; z-index: 3; top: 0; display: grid; width: 100%; min-height: 32px; margin-bottom: -32px; padding: 0; border: 0; touch-action: none; }
+  aside:not(:has(.cover)) .handle { background: var(--paper); }
+  .handle::before { content: ''; width: 40px; height: 5px; border-radius: 3px; background: #fff; box-shadow: 0 0 0 1px #000; }
+  /* Naming someone takes the whole screen, because the keyboard needs half of it */
+  aside:has(.person-form) { position: fixed; z-index: 10; inset: 0; height: auto; padding: 24px 24px 0; }
   :is(.person-form, .details) > .actions { padding: 16px 0 24px; }
-  main h1 { font-size: 22px; top: 62px; left: 20px; }
-  .tree { --strip: 140px; }
-  .name-tabs { top: 92px; padding: 0 20px; }
-  .toolbar { left: 20px; top: 8px; }
-  .search { flex: 1; width: auto; }
-  .language { position: absolute; top: 48px; right: -6px; }
+  main h1 { font-size: 24px; top: 16px; left: 20px; }
+  .tree { --strip: 146px; }
+  .toolbar { left: 20px; right: 20px; top: 8px; flex-wrap: wrap; justify-content: flex-end; gap: 0 14px; }
+  .language { margin-right: -6px; }
+  .search { order: 1; flex: 1 0 100%; }
+  .name-tabs { top: 102px; padding: 0 20px; }
   .sample-note { left: 20px; right: 20px; bottom: 60px; }
   .sample-note .link { flex: none; }
   .app:has(aside) .tree { --strip: 0px; }
-  .app:has(aside) :is(h1, .toolbar, .name-tabs, .sample-note) { display: none; }
-  .details { padding: 24px 24px 0; }
+  .app:has(aside) :is(h1, .toolbar, .name-tabs, .sample-note, .zoom [data-zoom]) { display: none; }
+  .details { padding: 32px 24px 0; }
+  .no-photo { margin-bottom: 8px; }
+  .no-photo .node { width: 96px; height: 96px; font-size: 34px; }
+  .details .no-photo { gap: 0; margin-bottom: 4px; }
   .cover { height: calc(100% - 190px); }
+  /* Pulled up, there is more to read, not more photo */
+  aside[data-tall=true] .cover { height: calc(64dvh - 190px); }
   dialog form { grid-template-columns: 1fr; }
   dialog form .primary { margin-top: 14px; }
+}
+/* A phone on its side: the panel stays beside the tree, and everything moves closer together */
+@media (max-height: 439px) {
+  main h1 { top: 12px; }
+  .toolbar { top: 6px; gap: 16px; }
+  .name-tabs { top: 48px; }
+  .tree { --strip: 84px; }
+  aside { width: min(360px, 50vw); }
+  .details, aside:has(.person-form) { padding: 20px 24px 0; }
+  .details .no-photo { margin-bottom: 4px; }
+  .no-photo .node { width: 72px; height: 72px; font-size: 26px; }
+  .cover { height: calc(100% - 150px); }
+  :is(.person-form, .details) > .actions { padding: 10px 0; }
+  .person-form h2, .place { margin-bottom: 20px; }
+  .app:has(aside) :is(.toolbar, .name-tabs, .zoom [data-zoom]) { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

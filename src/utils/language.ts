@@ -67,6 +67,8 @@ const GERMAN = {
   'Link a partner': 'Partner verknüpfen',
   'Link someone already in the tree': 'Jemanden aus dem Stammbaum verknüpfen',
   'Loading the family…': 'Familie wird geladen…',
+  'Make larger': 'Vergrößern',
+  'Make smaller': 'Verkleinern',
   'Maiden name': 'Geburtsname',
   'MM-DD-YYYY or year': 'MM-TT-JJJJ oder Jahr',
   'Mother or father': 'Mutter oder Vater',

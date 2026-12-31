@@ -237,7 +237,9 @@ function sprout(tree: FamilyTree, people: People, before: Map<string, string>, k
     const old = formerly(union);
     if (old) away.set(union, 0);
     const shape = old && before.get(union === from ? `${old}>${to}` : `${from}>${old}`);
-    if (shape) path.animate({ d: [`path("${shape}")`, `path("${familyLine({ source, target })}")`] }, { duration: MOVE, easing: 'cubic-bezier(.65, 0, .35, 1)' });
+    // Safari cannot bend a line, so there it stays away until it has its new shape.
+    if (shape && !CSS.supports('d', 'path("M0 0")')) path.animate({ opacity: [0, 0, 1], offset: [0, .8, 1] }, MOVE * 1.2);
+    else if (shape) path.animate({ d: [`path("${shape}")`, `path("${familyLine({ source, target })}")`] }, { duration: MOVE, easing: 'cubic-bezier(.65, 0, .35, 1)' });
     return !shape;
   });
   if (filtered) {
@@ -449,7 +451,33 @@ export default function TreeCanvas({ people, everyone, selected, fileUrl, onSele
     hovered.current = id;
     trace(tree, people, id);
   };
+  // A finger cannot hover, so holding it on someone does the same until it lets go.
+  const holding = useRef({ timer: 0, x: 0, y: 0, shown: false });
+  const hold = (event: PointerEvent) => {
+    const { current } = holding;
+    if (!tree || event.pointerType === 'mouse') return;
+    if (event.type === 'pointermove') {
+      if (Math.hypot(event.clientX - current.x, event.clientY - current.y) > 8) clearTimeout(current.timer);
+      return;
+    }
+    clearTimeout(current.timer);
+    if (event.type !== 'pointerdown') return current.shown ? trace(tree, people, null) : undefined;
+    const id = event.isPrimary ? personAt(event.target) : null;
+    // A second finger is there to zoom.
+    if (!event.isPrimary && current.shown) trace(tree, people, null);
+    Object.assign(current, {
+      x: event.clientX, y: event.clientY, shown: false,
+      timer: id ? window.setTimeout(() => {
+        current.shown = true;
+        trace(tree, people, id);
+      }, 350) : 0,
+    });
+  };
   const click = (event: MouseEvent) => {
+    if (holding.current.shown) {
+      holding.current.shown = false;
+      return;
+    }
     if (tree) trace(tree, people, null);
     onSelect(personAt(event.target));
   };
@@ -463,13 +491,14 @@ export default function TreeCanvas({ people, everyone, selected, fileUrl, onSele
 
   return (
     <>
-      <div className="tree" onClick={click} onKeyDown={press} onPointerOver={hover} onPointerLeave={hover}><div ref={box} /></div>
+      <div className="tree" onClick={click} onKeyDown={press} onPointerOver={hover} onPointerLeave={hover}
+        onPointerDown={hold} onPointerMove={hold} onPointerUp={hold} onPointerCancel={hold} onContextMenu={event => { if (holding.current.timer) event.preventDefault(); }}><div ref={box} /></div>
       {tree && (
         <div className="zoom">
           {fold && <button onClick={toggleFold}>{t(fold)}</button>}
-          <button aria-label={t('Zoom out')} onClick={() => zoomBy(1 / 1.3)}>−</button>
-          <button aria-label={t('Zoom in')} onClick={() => zoomBy(1.3)}>+</button>
-          <button onClick={() => fit()}>{t('Fit')}</button>
+          <button data-zoom aria-label={t('Zoom out')} onClick={() => zoomBy(1 / 1.3)}>−</button>
+          <button data-zoom aria-label={t('Zoom in')} onClick={() => zoomBy(1.3)}>+</button>
+          <button data-zoom onClick={() => fit()}>{t('Fit')}</button>
         </div>
       )}
     </>

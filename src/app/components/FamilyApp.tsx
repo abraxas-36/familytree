@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Changes, FamilyFile, FileKind, Person, Tree } from '@/types/family';
 import { childrenOf, deletePeople, EMPTY_PERSON, fileIdsOf, isFormer, parentsOf, partnersOf, peopleNamed, savePerson, stepParentsOf } from '@/utils/family';
 import { makePortrait, uploadFile } from '@/utils/files';
@@ -13,6 +13,7 @@ import NameTabs, { NameFilter } from './NameTabs';
 import PersonForm, { Draft } from './PersonForm';
 import PersonPanel, { Relative } from './PersonPanel';
 import SearchBox from './SearchBox';
+import SheetHandle from './SheetHandle';
 import TreeCanvas from './TreeCanvas';
 
 /** An unfinished form survives a reload of this tab. */
@@ -31,6 +32,9 @@ const restoreDraft = (): Draft | null => {
   }
 };
 
+/** Where the panel comes up from below, as in globals.css. */
+const PHONE = '(max-width: 760px) and (min-height: 440px)';
+
 export default function FamilyApp({ store }: { store: Store }) {
   useLanguage();
   const [tree, setTree] = useState<Tree | null>(null);
@@ -39,6 +43,9 @@ export default function FamilyApp({ store }: { store: Store }) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [openFile, setOpenFile] = useState<string | null>(null);
   const [message, setMessage] = useState('');
+  /** On a phone: the panel covers the tree. */
+  const [tall, setTall] = useState(false);
+  const app = useRef<HTMLDivElement>(null);
   const dirty = useRef(false);
   // Uploads take a while, so they must build on the newest tree, not the one they started with.
   const latest = useRef<Tree | null>(null);
@@ -91,6 +98,14 @@ export default function FamilyApp({ store }: { store: Store }) {
     const named = filter?.name ? peopleNamed(everyone, filter.kind, filter.name) : everyone;
     return Object.keys(named).length && (!selected || !everyone[selected] || named[selected]) ? named : everyone;
   }, [tree, filter, selected]);
+
+  const isOpen = !!draft || !!(selected && tree?.people[selected]);
+  if (tall && !isOpen) setTall(false);
+  useLayoutEffect(() => {
+    if (isOpen && matchMedia(`${PHONE} and (prefers-reduced-motion: no-preference)`).matches) {
+      app.current?.querySelector('aside')?.animate({ transform: ['translateY(100%)', 'none'] }, { duration: 350, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+    }
+  }, [isOpen]);
 
   if (!tree) return <main className="centred"><p>{message || t('Loading the family…')}</p></main>;
 
@@ -223,7 +238,7 @@ export default function FamilyApp({ store }: { store: Store }) {
   const isEmpty = !Object.keys(people).length;
 
   return (
-    <div className="app">
+    <div ref={app} className="app">
       <main>
         <h1>Thum</h1>
         <div className="toolbar">
@@ -247,7 +262,8 @@ export default function FamilyApp({ store }: { store: Store }) {
         )}
       </main>
       {(draft || current) && (
-        <aside key={draft ? `form ${draft.heading}${draft.of}` : current} className={draft ? '' : 'profile'} aria-label={t('Person details')}>
+        <aside key={draft ? `form ${draft.heading}${draft.of}` : current} className={draft ? '' : 'profile'} data-tall={tall} aria-label={t('Person details')}>
+          {!draft && <SheetHandle tall={tall} onTall={setTall} onClose={() => select(null)} />}
           {draft
             ? <PersonForm people={people} draft={draft} fileUrl={fileUrl} onDirty={rememberDraft} onSave={saveDraft} onCancel={closeForm} />
             : <PersonPanel people={people} id={current!} canEdit={canEdit} fileUrl={fileUrl} onSelect={select} onEdit={() => editCurrent()} onAddLink={() => editCurrent(true)}
