@@ -236,7 +236,7 @@ export default function FamilyApp({ store }: { store: Store }) {
       {(draft || current) && (
         <aside key={draft ? `form ${draft.heading}` : current} className={draft ? '' : 'profile'} aria-label="Person details">
           {draft
-            ? <PersonForm people={people} draft={draft} onDirty={rememberDraft} onSave={saveDraft} onCancel={closeForm} />
+            ? <PersonForm people={people} draft={draft} fileUrl={fileUrl} onDirty={rememberDraft} onSave={saveDraft} onCancel={closeForm} />
             : <PersonPanel people={people} id={current!} canEdit={canEdit} fileUrl={fileUrl} onSelect={select} onEdit={() => editCurrent()} onAddLink={() => editCurrent(true)}
                 onRemove={() => removePeople([current!])}
                 onAddRelative={addRelative} onUpload={upload} onOpenFile={f => setOpenFile(f.id)} onDeleteFile={deleteFile} />}

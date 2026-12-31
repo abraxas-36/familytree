@@ -21,7 +21,7 @@ interface Drawn { source?: TreeNode; target?: TreeNode; data: { id: string; join
 
 const LINE = 16;
 /** The pads of a paw: x, y, width and height. Not one path, because the library takes every path it finds for a line. */
-const PAW = [[0, 4.5, 5.8, 4.8], [-7.6, -1.3, 2.2, 2.9], [-2.9, -5.8, 2.2, 3], [2.9, -5.8, 2.2, 3], [7.6, -1.3, 2.2, 2.9]];
+export const PAW = [[0, 4.5, 5.8, 4.8], [-7.6, -1.3, 2.2, 2.9], [-2.9, -5.8, 2.2, 3], [2.9, -5.8, 2.2, 3], [7.6, -1.3, 2.2, 2.9]];
 const NOTHING = { start: '', persons: {}, unions: {}, links: [] };
 const drawnAs = (element: Element) => (element as Element & { __data__: Drawn }).__data__;
 const personAt = (target: EventTarget) => (target as Element).closest<SVGGElement>('[data-person]')?.dataset.person ?? null;

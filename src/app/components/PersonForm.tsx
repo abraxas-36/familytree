@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import type { People, Person, WebLink } from '@/types/family';
 import { descendantsOf, lifespan } from '@/utils/family';
+import { PAW } from './TreeCanvas';
 
 /** What the form was opened for. personId is missing for someone new. */
 export interface Draft {
@@ -14,14 +15,26 @@ export interface Draft {
 interface Props {
   people: People;
   draft: Draft;
+  fileUrl: (id: string) => string;
   onDirty: (person: Person) => void;
   onSave: (person: Person) => Promise<void>;
   onCancel: () => void;
 }
 
+/** Someone as they are drawn on the tree: a photo, a paw or an empty circle. */
+function Ring({ person, fileUrl }: { person: Person; fileUrl: Props['fileUrl'] }) {
+  return (
+    <span className="node">
+      {/* eslint-disable-next-line @next/next/no-img-element -- private files, already scaled down on upload */}
+      {person.portrait ? <img src={fileUrl(person.portrait)} alt="" />
+        : person.kind && <svg viewBox="-20 -20 40 40" aria-hidden="true">{PAW.map(([cx, cy, rx, ry]) => <ellipse key={cx} {...{ cx, cy, rx, ry }} />)}</svg>}
+    </span>
+  );
+}
+
 const label = (person: Person) => [person.name, lifespan(person)].filter(Boolean).join(', ');
 
-export default function PersonForm({ people, draft, onDirty, onSave, onCancel }: Props) {
+export default function PersonForm({ people, draft, fileUrl, onDirty, onSave, onCancel }: Props) {
   const [person, setPerson] = useState(draft.person);
   const [saving, setSaving] = useState(false);
   const change = (part: Partial<Person>) => setPerson({ ...person, ...part });
@@ -60,16 +73,14 @@ export default function PersonForm({ people, draft, onDirty, onSave, onCancel }:
     setSaving(false);
   };
 
-  const text = (field: 'name' | 'birthName' | 'born' | 'died' | 'birthplace', title: string, placeholder = '') => (
-    <label>
+  const text = (field: 'birthName' | 'born' | 'died' | 'birthplace', title: string, placeholder = '') => (
+    <label className="row">
       {title}
-      <input value={person[field]} placeholder={placeholder} maxLength={200} autoComplete="off"
-        required={field === 'name'} pattern={field === 'name' ? '.*\\S.*' : undefined} autoFocus={field === 'name'}
-        onChange={event => change({ [field]: event.target.value })} />
+      <input value={person[field]} placeholder={placeholder} maxLength={200} autoComplete="off" onChange={event => change({ [field]: event.target.value })} />
     </label>
   );
   const parent = (index: number, title: string) => (
-    <label>
+    <label className="row">
       {title}
       <select value={person.parents[index] ?? ''} onChange={event => setParent(index, event.target.value)}>
         <option value="">None</option>
@@ -79,23 +90,34 @@ export default function PersonForm({ people, draft, onDirty, onSave, onCancel }:
     </label>
   );
 
+  const relative = (id: string) => <span className="kin" key={id}><Ring person={people[id]} fileUrl={fileUrl} />{people[id].name}</span>;
+  const parents = person.parents.filter(id => people[id]);
+  const partner = person.partners.find(id => people[id] && !person.former.includes(id));
+
   return (
     <form className="person-form" onSubmit={submit}>
       <h2>{draft.heading}</h2>
-      {text('name', 'Name')}
-      <div className="pair">
-        {text('born', 'Born', '1932 or 12 May 1932')}
-        {text('died', 'Died', 'Blank if living')}
+      <div className={`place ${person.kind ?? ''}`}>
+        {parents.length > 0 && <><div className="couple">{parents.map(relative)}</div><i /></>}
+        <div className="couple">
+          {partner && relative(partner)}
+          <Ring person={person} fileUrl={fileUrl} />
+        </div>
+        <input className="name-field" aria-label="Name" placeholder="Name" value={person.name} maxLength={200} autoComplete="off"
+          required pattern=".*\S.*" autoFocus onChange={event => change({ name: event.target.value })} />
+        {draft.childId && people[draft.childId] && <><i />{relative(draft.childId)}</>}
       </div>
-      {!isPet && text('birthName', 'Name at birth, if different')}
+      {text('born', 'Born', isPet ? '2019 or May 2019' : '1932 or 12 May 1932')}
+      {text('died', 'Died', 'Leave blank if living')}
       {!isPet && text('birthplace', 'Birthplace')}
-      <label>
-        Story and notes
-        <textarea value={person.notes} maxLength={20000} onChange={event => change({ notes: event.target.value })} />
+      {!isPet && text('birthName', 'Name at birth', 'If different')}
+      <label className="row">
+        Story
+        <textarea value={person.notes} rows={2} maxLength={20000} onChange={event => change({ notes: event.target.value })} />
       </label>
-      {!draft.childId && <div className="pair">{parent(0, isPet ? 'Owner' : 'Parent')}{parent(1, isPet ? 'Other owner' : 'Other parent')}</div>}
-      <fieldset>
-        <legend>Websites and work</legend>
+      {/* A closed section would hide the field that stops the form from saving. */}
+      <details open={links.some(link => !link.url) || undefined} onInvalidCapture={event => { event.currentTarget.open = true; }}>
+        <summary>Websites and work</summary>
         {links.map((link, i) => (
           <div className="link-row" key={i}>
             <input aria-label="Title" placeholder="Title or workplace" value={link.title} maxLength={200} autoFocus={!link.url}
@@ -111,9 +133,14 @@ export default function PersonForm({ people, draft, onDirty, onSave, onCancel }:
           </div>
         ))}
         <button type="button" className="link" onClick={() => change({ links: [...links, { title: '', note: '', url: '' }] })}>Add link</button>
-      </fieldset>
-      {!isPet && <fieldset>
-        <legend>Partners</legend>
+      </details>
+      {!draft.childId && <details>
+        <summary>{isPet ? 'Owners' : 'Parents'}</summary>
+        {parent(0, isPet ? 'Owner' : 'Parent')}
+        {parent(1, isPet ? 'Other owner' : 'Other parent')}
+      </details>}
+      {!isPet && <details>
+        <summary>Partners</summary>
         {person.partners.filter(id => people[id]).map(id => (
           <div className="partner-row" key={id}>
             <span>{people[id].name}</span>
@@ -129,9 +156,9 @@ export default function PersonForm({ people, draft, onDirty, onSave, onCancel }:
           <option value="">Link someone already in the tree</option>
           {everyone.filter(id => !person.partners.includes(id)).map(id => <option key={id} value={id}>{label(people[id])}</option>)}
         </select>
-      </fieldset>}
+      </details>}
       <div className="actions">
-        <button className="primary" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
+        <button className="primary" disabled={saving}>{saving ? 'Saving…' : draft.personId ? 'Save' : 'Add to tree'}</button>
         <button type="button" className="link" onClick={onCancel}>Cancel</button>
       </div>
     </form>
