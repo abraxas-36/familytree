@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import type { People, Person, WebLink } from '@/types/family';
-import { descendantsOf, firstNameOf, initialsOf, isoDate, lastNameOf, lifespan, tidyDate } from '@/utils/family';
-import { PAW } from './TreeCanvas';
+import { descendantsOf, firstNameOf, isoDate, lastNameOf, lifespan, tidyDate } from '@/utils/family';
+import Ring from './Ring';
 
 /** What the form was opened for. personId is missing for someone new. */
 export interface Draft {
@@ -19,17 +19,6 @@ interface Props {
   onDirty: (person: Person) => void;
   onSave: (person: Person) => Promise<void>;
   onCancel: () => void;
-}
-
-/** Someone as they are drawn on the tree: a photo, a paw or initials. */
-function Ring({ person, fileUrl }: { person: Person; fileUrl: Props['fileUrl'] }) {
-  return (
-    <span className="node">
-      {/* eslint-disable-next-line @next/next/no-img-element -- private files, already scaled down on upload */}
-      {person.portrait ? <img src={fileUrl(person.portrait)} alt="" />
-        : !person.kind ? initialsOf(person) : <svg viewBox="-20 -20 40 40" aria-hidden="true">{PAW.map(([cx, cy, rx, ry]) => <ellipse key={cx} {...{ cx, cy, rx, ry }} />)}</svg>}
-    </span>
-  );
 }
 
 const fullName = (first: string, last: string) => (last ? `${first} ${last}` : first);
@@ -143,7 +132,7 @@ export default function PersonForm({ people, draft, fileUrl, onDirty, onSave, on
         <textarea value={person.notes} rows={2} maxLength={20000} onChange={event => change({ notes: event.target.value })} />
       </label>
       {/* A closed section would hide the field that stops the form from saving. */}
-      <details open={links.some(link => !link.url) || undefined} onInvalidCapture={event => { event.currentTarget.open = true; }}>
+      <details open={draft.person.links?.some(link => !link.url) || undefined} onInvalidCapture={event => { event.currentTarget.open = true; }}>
         <summary>Websites and work</summary>
         {links.map((link, i) => (
           <div className="link-row" key={i}>
