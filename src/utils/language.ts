@@ -1,4 +1,4 @@
-import type { Person } from '@/types/family';
+import type { ParentAs } from '@/types/family';
 
 export type Language = 'en' | 'de';
 
@@ -67,9 +67,12 @@ const GERMAN = {
   'Link a partner': 'Partner verknüpfen',
   'Link someone already in the tree': 'Jemanden aus dem Stammbaum verknüpfen',
   'Loading the family…': 'Familie wird geladen…',
+  'Make larger': 'Vergrößern',
+  'Make smaller': 'Verkleinern',
   'Maiden name': 'Geburtsname',
   'MM-DD-YYYY or year': 'MM-TT-JJJJ oder Jahr',
   'Mother or father': 'Mutter oder Vater',
+  'Woman or man': 'Frau oder Mann',
   Name: 'Name',
   'No last names yet.': 'Noch keine Nachnamen.',
   'No maiden names yet. Add one with Edit details.': 'Noch keine Geburtsnamen. Trage einen unter „Angaben bearbeiten“ ein.',
@@ -200,6 +203,7 @@ const GERMAN = {
   Grandmother: 'Großmutter',
   Grandparent: 'Großelternteil',
   'Half-sibling': 'Halbgeschwister',
+  Man: 'Mann',
   Mother: 'Mutter',
   'Niece or nephew': 'Nichte oder Neffe',
   Owner: 'Besitzer',
@@ -212,6 +216,7 @@ const GERMAN = {
   Stepchild: 'Stiefkind',
   Stepfather: 'Stiefvater',
   Stepmother: 'Stiefmutter',
+  Woman: 'Frau',
 };
 export type Text = keyof typeof GERMAN;
 
@@ -245,7 +250,7 @@ export const t = (text: Text, ...values: (string | number)[]): string =>
 const capital = (word: string) => word[0].toUpperCase() + word.slice(1).toLowerCase();
 
 /** What someone is to the open person, such as "Great-grandparent", as mother or father when that is known. */
-export function relation(role: string, { parentAs }: Person): string {
+export function relation(role: string, parentAs?: ParentAs): string {
   const known = parentAs ? capital(role.replace(/-?parent$/i, parentAs)) : role;
   if (language === 'en') return known;
   const greats = known.match(/great-/gi)?.length ?? 0;

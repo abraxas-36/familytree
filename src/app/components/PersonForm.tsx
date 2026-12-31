@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import type { People, Person, WebLink } from '@/types/family';
-import { descendantsOf, isoDate, lifespan, tidyDate } from '@/utils/family';
+import { childrenOf, descendantsOf, isoDate, lifespan, parentAsLeft, parentAsOf, tidyDate } from '@/utils/family';
 import { t, type Text } from '@/utils/language';
 import NameFields, { tidyName } from './NameFields';
 import Ring from './Ring';
@@ -13,8 +13,8 @@ export interface Draft {
   personId?: string;
   /** Set when the new person is a parent of someone already in the tree. */
   childId?: string;
-  /** Asks whether they are a mother or a father. */
-  isParent?: boolean;
+  /** Whether to ask for a mother or father, or for a woman or man. */
+  asks?: 'parent' | 'partner';
   person: Person;
 }
 
@@ -27,7 +27,7 @@ interface Props {
   onCancel: () => void;
 }
 
-const PARENTS = [['mother', 'Mother'], ['father', 'Father']] as const;
+const PARENTS = [['mother', 'Mother', 'Woman'], ['father', 'Father', 'Man']] as const;
 
 const label = (person: Person) => [person.name, lifespan(person)].filter(Boolean).join(', ');
 
@@ -62,11 +62,13 @@ export default function PersonForm({ people, draft, fileUrl, onDirty, onSave, on
   const links = person.links ?? [];
   const setLink = (index: number, part: Partial<WebLink>) => change({ links: links.map((link, i) => (i === index ? { ...link, ...part } : link)) });
   const isPet = person.kind === 'pet';
+  const left = parentAsLeft(people, draft.childId ? [draft.childId] : draft.personId ? childrenOf(people, draft.personId) : [], draft.personId);
+  const parentAs = person.parentAs ?? left;
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setSaving(true);
-    await onSave({ ...person, born: tidyDate(person.born), died: tidyDate(person.died), ...tidyName(person) });
+    await onSave({ ...person, parentAs, born: tidyDate(person.born), died: tidyDate(person.died), ...tidyName(person) });
     setSaving(false);
   };
 
@@ -108,7 +110,8 @@ export default function PersonForm({ people, draft, fileUrl, onDirty, onSave, on
   );
 
   const relative = (id: string) => <span className="kin" key={id}><Ring person={people[id]} fileUrl={fileUrl} />{people[id].name}</span>;
-  const parents = person.parents.filter(id => people[id]);
+  const isMother = (id: string) => Number(parentAsOf(people, id) === 'mother');
+  const parents = person.parents.filter(id => people[id]).sort((a, b) => isMother(b) - isMother(a));
   const beside = isPet ? parents[0] : person.partners.find(id => people[id] && !person.former.includes(id));
 
   return (
@@ -116,18 +119,18 @@ export default function PersonForm({ people, draft, fileUrl, onDirty, onSave, on
       <h2>{t(draft.heading, (draft.of ?? []).join(t(' and ')))}</h2>
       <div className={`place ${person.kind ?? ''}`}>
         {!isPet && parents.length > 0 && <><div className="couple">{parents.map(relative)}</div><i /></>}
-        <div className="couple">
+        <div className={`couple ${parentAs ?? ''}`}>
           {beside && relative(beside)}
           <Ring person={person} fileUrl={fileUrl} />
         </div>
         <NameFields person={person} onChange={change} />
         {draft.childId && people[draft.childId] && <><i />{relative(draft.childId)}</>}
       </div>
-      {draft.isParent && (
-        <div className="choices" role="group" aria-label={t('Mother or father')}>
-          {PARENTS.map(([parentAs, title]) => (
-            <button type="button" key={parentAs} aria-pressed={person.parentAs === parentAs}
-              onClick={() => change({ parentAs: person.parentAs === parentAs ? undefined : parentAs })}>{t(title)}</button>
+      {draft.asks && (
+        <div className="choices" role="group" aria-label={t(draft.asks === 'parent' ? 'Mother or father' : 'Woman or man')}>
+          {PARENTS.map(([choice, parent, partner]) => (
+            <button type="button" key={choice} aria-pressed={parentAs === choice} disabled={!!left && left !== choice && parentAs !== choice}
+              onClick={() => change({ parentAs: person.parentAs === choice ? undefined : choice })}>{t(draft.asks === 'parent' ? parent : partner)}</button>
           ))}
         </div>
       )}

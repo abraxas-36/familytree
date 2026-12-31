@@ -1,6 +1,6 @@
 'use client';
 
-import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Changes, FamilyFile, FileKind, Person, Tree } from '@/types/family';
 import { childrenOf, deletePeople, EMPTY_PERSON, fileIdsOf, isFormer, parentsOf, partnersOf, peopleNamed, savePerson, stepParentsOf } from '@/utils/family';
 import { makePortrait, uploadFile } from '@/utils/files';
@@ -13,6 +13,7 @@ import NameTabs, { NameFilter } from './NameTabs';
 import PersonForm, { Draft } from './PersonForm';
 import PersonPanel, { Relative } from './PersonPanel';
 import SearchBox from './SearchBox';
+import SheetHandle from './SheetHandle';
 import TreeCanvas from './TreeCanvas';
 
 /** An unfinished form survives a reload of this tab. */
@@ -30,6 +31,9 @@ const restoreDraft = (): Draft | null => {
     return null;
   }
 };
+
+/** Where the panel comes up from below, as in globals.css. */
+const PHONE = '(max-width: 760px) and (min-height: 440px)';
 
 const WAITING: Text = 'Sent for approval. It appears on the tree once it is approved.';
 
@@ -49,6 +53,9 @@ export default function FamilyApp({ store, me, children }: Props) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [openFile, setOpenFile] = useState<string | null>(null);
   const [message, setMessage] = useState('');
+  /** On a phone: the panel covers the tree. */
+  const [tall, setTall] = useState(false);
+  const app = useRef<HTMLDivElement>(null);
   const dirty = useRef(false);
   const waiting = useRef(false);
   // Uploads take a while, so they must build on the newest tree, not the one they started with.
@@ -103,6 +110,14 @@ export default function FamilyApp({ store, me, children }: Props) {
     return Object.keys(named).length && (!selected || !everyone[selected] || named[selected]) ? named : everyone;
   }, [tree, filter, selected]);
 
+  const isOpen = !!draft || !!(selected && tree?.people[selected]);
+  if (tall && !isOpen) setTall(false);
+  useLayoutEffect(() => {
+    if (isOpen && matchMedia(`${PHONE} and (prefers-reduced-motion: no-preference)`).matches) {
+      app.current?.querySelector('aside')?.animate({ transform: ['translateY(100%)', 'none'] }, { duration: 350, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+    }
+  }, [isOpen]);
+
   if (!tree) return <main className="centred"><p>{message || t('Loading the family…')}</p></main>;
 
   const { people } = tree;
@@ -136,20 +151,20 @@ export default function FamilyApp({ store, me, children }: Props) {
     openForm('Edit details', {
       ...people[id], parents: parentsOf(people, id), partners, former: partners.filter(x => isFormer(people, id, x)),
       links: [...people[id].links ?? [], ...(addLink ? [{ title: '', note: '', url: '' }] : [])],
-    }, { personId: id, isParent: childrenOf(people, id).length > 0 });
+    }, { personId: id, asks: childrenOf(people, id).length ? 'parent' : partners.length ? 'partner' : undefined });
   };
   const addRelative = (relative: Relative) => {
     const id = current!;
     const parents = parentsOf(people, id);
     const partners = partnersOf(people, id).filter(x => !isFormer(people, id, x));
-    if (relative === 'parent') openForm('Add a parent of {0}', { partners: parents }, { of: [nameOf(id)], childId: id, isParent: true });
-    if (relative === 'partner') openForm('Add a partner of {0}', { partners: [id] }, { of: [nameOf(id)] });
+    if (relative === 'parent') openForm('Add a parent of {0}', { partners: parents }, { of: [nameOf(id)], childId: id, asks: 'parent' });
+    if (relative === 'partner') openForm('Add a partner of {0}', { partners: [id] }, { of: [nameOf(id)], asks: 'partner' });
     const both = partners.length === 1 ? [id, partners[0]] : [id];
     if (relative === 'pet') openForm('Add a pet of {0}', { kind: 'pet', parents: both }, { of: both.map(nameOf) });
     if (relative === 'child') {
       openForm('Add a child of {0}', { parents: both }, { of: both.map(nameOf) });
     }
-    if (relative === 'step-parent') openForm('Add a step-parent of {0}', { partners: [parents[0]] }, { of: [nameOf(id)], isParent: true });
+    if (relative === 'step-parent') openForm('Add a step-parent of {0}', { partners: [parents[0]] }, { of: [nameOf(id)], asks: 'parent' });
     if (relative === 'step-sibling') {
       const stepParents = stepParentsOf(people, id);
       if (stepParents.length) openForm('Add a step-sibling of {0}', { parents: [stepParents[0]] }, { of: [nameOf(id)] });
@@ -237,7 +252,7 @@ export default function FamilyApp({ store, me, children }: Props) {
   const isEmpty = !Object.keys(people).length;
 
   return (
-    <div className="app">
+    <div ref={app} className="app">
       <main>
         <h1>Thum</h1>
         <div className="toolbar">
@@ -258,7 +273,7 @@ export default function FamilyApp({ store, me, children }: Props) {
             <p>{t('Add one person, then grow the tree from them: parents, partners, children and siblings.')}</p>
             {canEdit && <button className="primary" onClick={() => openForm('Add the first person', {})}>{t('Add the first person')}</button>}
           </div>
-        ) : <TreeCanvas people={shown} selected={current} fileUrl={fileUrl} onSelect={select} />}
+        ) : <TreeCanvas people={shown} everyone={people} selected={current} fileUrl={fileUrl} onSelect={select} />}
         {canEdit && samples.length > 0 && (
           <div className="sample-note">
             {t('Placeholder relatives. Open one to rename or remove them.')}
@@ -267,7 +282,8 @@ export default function FamilyApp({ store, me, children }: Props) {
         )}
       </main>
       {(draft || current) && (
-        <aside key={draft ? `form ${draft.heading}${draft.of}` : current} className={draft ? '' : 'profile'} aria-label={t('Person details')}>
+        <aside key={draft ? `form ${draft.heading}${draft.of}` : current} className={draft ? '' : 'profile'} data-tall={tall} aria-label={t('Person details')}>
+          {!draft && <SheetHandle tall={tall} onTall={setTall} onClose={() => select(null)} />}
           {draft
             ? <PersonForm people={people} draft={draft} fileUrl={fileUrl} onDirty={rememberDraft} onSave={saveDraft} onCancel={closeForm} />
             : <PersonPanel people={people} id={current!} canEdit={canEdit} fileUrl={fileUrl} onSelect={select} onEdit={() => editCurrent()} onAddLink={() => editCurrent(true)}

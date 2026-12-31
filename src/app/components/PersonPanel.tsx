@@ -1,6 +1,6 @@
 import { type ChangeEvent, type FormEvent, useEffect, useState } from 'react';
 import type { FamilyFile, FileKind, People, Person } from '@/types/family';
-import { lifespan, parentsOf, relationsOf, webAddress } from '@/utils/family';
+import { lifespan, parentAsOf, parentsOf, relationsOf, webAddress } from '@/utils/family';
 import { acceptFor, isImage } from '@/utils/files';
 import { relation, t, type Text } from '@/utils/language';
 import ConfirmButton from './ConfirmButton';
@@ -114,7 +114,7 @@ export default function PersonPanel({ people, id, canEdit, fileUrl, onSelect, on
           <ul>
             {relations.map(([other, role]) => (
               <li key={other}>
-                <button onClick={() => onSelect(other)}><Ring person={people[other]} fileUrl={fileUrl} /><b>{people[other].name}</b><small>{relation(role, people[other])}</small></button>
+                <button onClick={() => onSelect(other)}><Ring person={people[other]} fileUrl={fileUrl} /><b>{people[other].name}</b><small>{relation(role, parentAsOf(people, other))}</small></button>
               </li>
             ))}
           </ul>

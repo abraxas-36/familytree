@@ -17,6 +17,8 @@ export interface WebLink {
   url: string;
 }
 
+export type ParentAs = 'mother' | 'father';
+
 export interface Person {
   /** Missing for people. A pet's parents are its owners. */
   kind?: 'pet';
@@ -25,8 +27,8 @@ export interface Person {
   /** The end of the full name. Missing until someone saves it; read it through lastNameOf(). */
   lastName?: string;
   birthName: string;
-  /** Missing until someone chooses it. Only parents are asked. */
-  parentAs?: 'mother' | 'father';
+  /** Missing until someone chooses it; read it through parentAsOf(). A partner without children is asked whether they are a woman or a man. */
+  parentAs?: ParentAs;
   /** Free text, because family dates are often partial: "1932", "June 1954". */
   born: string;
   died: string;

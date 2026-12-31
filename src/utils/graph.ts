@@ -1,6 +1,6 @@
 import type { FamilyTree } from '@benportner/js_family_tree';
-import type { People } from '@/types/family';
-import { bloodlineOf, childrenOf, descendantsOf, homePetsOf, isFormer, ownerOf, parentsOf, partnersOf, kinOf, year } from './family';
+import type { ParentAs, People } from '@/types/family';
+import { bloodlineOf, childrenOf, descendantsOf, homePetsOf, isFormer, ownerOf, parentAsOf, parentsOf, partnersOf, kinOf, year } from './family';
 
 type Options = NonNullable<ConstructorParameters<typeof FamilyTree>[2]>;
 export type TreeNode = Parameters<FamilyTree['nodeClickHandler']>[0];
@@ -25,7 +25,7 @@ export function toGraph(people: People) {
   // Pets are drawn beside their owner instead, so they take no place among the generations.
   const ids = Object.keys(people).filter(id => !ownerOf(people, id));
   const persons = Object.fromEntries(ids.map(id => [id, {
-    name: people[id].name, birthyear: Number(year(people[id].born)) || undefined, pets: homePetsOf(people, id),
+    name: people[id].name, birthyear: Number(year(people[id].born)) || undefined, pets: homePetsOf(people, id), parentAs: parentAsOf(people, id),
   }]));
   const unions: Record<string, { id: string; join: Join }> = {};
   const links: [string, string][] = [];
@@ -95,8 +95,19 @@ type Spot = Parameters<NonNullable<Options['decross']>>[0][number][number];
 /** The others in this generation who share a union with this one: partners, or people who only share children. */
 const matesOf = (spot: Spot) => [...new Set([...spot.children()].flatMap(union => [...union.parents()]))].filter(other => other !== spot);
 
+const nodeOf = (spot: Spot) => (spot.data.role === 'node' ? spot.data.node.data as unknown as TreeNode : null);
+
+/** Above 0 when a row of partners has mothers on the left and fathers on the right, below 0 when it should turn around. Parents of the same children count double. */
+const lean = (row: Spot[]) => {
+  const side = (spot: Spot) => ({ mother: -1, father: 1, '': 0 })[(nodeOf(spot)?.data as { parentAs?: ParentAs }).parentAs ?? ''];
+  return row.slice(1).reduce((sum, spot, i) => {
+    const haveChildren = [...spot.children()].some(union => [...union.parents()].includes(row[i]) && [...union.children()].length);
+    return sum + (side(spot) - side(row[i])) * (haveChildren ? 2 : 1);
+  }, 0);
+};
+
 /**
- * Orders each generation: couples side by side, near their parents and children.
+ * Orders each generation: couples side by side, near their parents and children, mothers on the left.
  * The library's own order lets partners drift apart and the lines of two families cross.
  */
 export const keepCouplesTogether: NonNullable<Options['decross']> = layers => {
@@ -126,7 +137,7 @@ export const keepCouplesTogether: NonNullable<Options['decross']> = layers => {
       const places = row.flatMap(spot => [...near(spot)].map(other => place.get(other)!));
       return average(places.length ? places : row.map(spot => place.get(spot)!));
     };
-    const rows = rowsOf(layer).map(row => ({ row: pull(row.slice(0, 1)) > pull(row.slice(-1)) ? row.reverse() : row, at: pull(row) }));
+    const rows = rowsOf(layer).map(row => ({ row: (lean(row) || pull(row.slice(-1)) - pull(row.slice(0, 1))) < 0 ? row.reverse() : row, at: pull(row) }));
     layer.splice(0, layer.length, ...rows.sort((a, b) => a.at - b.at).flatMap(({ row }) => row));
     settle(layer);
   };
@@ -162,21 +173,72 @@ export const keepCouplesTogether: NonNullable<Options['decross']> = layers => {
     return fewest;
   };
 
+  /**
+   * Another order to start from, for when mothers on the left keep the first one from working out:
+   * every row of partners stands between the families they come from, above their children's families.
+   */
+  const unfold = () => {
+    const layerOf = new Map(layers.flatMap((layer, i) => layer.map(spot => [spot, i])));
+    const rowOf = new Map(layers.flatMap(rowsOf).flatMap(row => {
+      const turned = lean(row) < 0 ? row.reverse() : row;
+      return turned.map(spot => [spot, turned]);
+    }));
+    const seen = new Set<Spot>();
+    const join = (families: Spot[][][]) => layers.map((_, i) => families.flatMap(family => family[i]));
+    const only = (spots: Spot[]) => layers.map((_, i) => spots.filter(spot => layerOf.get(spot) === i));
+    /** A child whose partner has a family of their own goes to the end nearest to that family. */
+    const outward = (child: Spot) => {
+      const row = rowOf.get(child)!;
+      return row.some(mate => mate !== child && [...mate.parents()].length) ? (row.indexOf(child) < row.length / 2 ? 1 : -1) : 0;
+    };
+    const familyOf = (spot: Spot): Spot[][] => {
+      if (seen.has(spot)) return only([]);
+      const row = rowOf.get(spot)!;
+      const unions = [...new Set(row.flatMap(each => [...each.children()]))].filter(union => !seen.has(union));
+      [...row, ...unions].forEach(each => seen.add(each));
+      const middle = (union: Spot) => average([...union.parents()].map(parent => row.indexOf(parent)));
+      unions.sort((a, b) => middle(a) - middle(b));
+      const origins = (spots: Spot[]) => spots.flatMap(each => [...each.parents()]).flatMap(union => [...union.parents()]).map(familyOf);
+      const half = Math.ceil(row.length / 2);
+      const [left, right] = [origins(row.slice(0, half)), origins(row.slice(half))];
+      const children = unions.flatMap(union => [...union.children()].sort((a, b) => outward(a) - outward(b)));
+      const leftmost = children.filter(child => outward(child) < 0);
+      return join([...left, ...leftmost.map(familyOf), only([...row, ...unions]), ...children.map(familyOf), ...right]);
+    };
+    const people = layers.flat().filter(spot => nodeOf(spot)?.isPerson);
+    const families = join([only(layers.flat().filter(spot => !nodeOf(spot)?.isPerson && ![...spot.parents()].length)), ...people.map(familyOf)]);
+    layers.forEach((layer, i) => { layer.splice(0, layer.length, ...families[i]); settle(layer); });
+  };
+
   layers.forEach(settle);
   let fewest = straighten();
+  /** Keeps a change only when it frees a line, settled or as it is, because settling can also undo a good order. */
+  const attempt = (change: () => void) => {
+    if (!fewest) return;
+    let best = layers.map(layer => [...layer]);
+    const compare = (now: number) => {
+      if (now >= fewest) return;
+      fewest = now;
+      best = layers.map(layer => [...layer]);
+    };
+    change();
+    compare(crossings());
+    compare(straighten());
+    layers.forEach((layer, i) => { layer.splice(0, layer.length, ...best[i]); settle(layer); });
+  };
+  attempt(unfold);
   // Turning a row of partners around can free lines that are still crossed. In a very large family it takes seconds, so it is left out.
   if (layers.flat().length > 200) return;
   for (const layer of layers) {
-    for (const row of rowsOf(layer).filter(row => row.length > 1)) {
-      if (!fewest) return;
-      const before = layers.map(each => [...each]);
-      const spots = row.map(spot => layer.indexOf(spot)).sort((a, b) => a - b);
-      const turned = spots.map(i => layer[i]).reverse();
-      spots.forEach((i, n) => { layer[i] = turned[n]; });
-      settle(layer);
-      const now = straighten();
-      if (now < fewest) fewest = now;
-      else layers.forEach((each, i) => { each.splice(0, each.length, ...before[i]); settle(each); });
+    for (const row of rowsOf(layer).filter(row => row.length > 1 && !lean(row))) {
+      const turn = () => {
+        const spots = row.map(spot => layer.indexOf(spot)).sort((a, b) => a - b);
+        const turned = spots.map(i => layer[i]).reverse();
+        spots.forEach((i, n) => { layer[i] = turned[n]; });
+        settle(layer);
+      };
+      attempt(turn);
+      attempt(() => { turn(); unfold(); });
     }
   }
 };
@@ -207,7 +269,6 @@ export const edgesOf = (node: TreeNode) => [node.x - roomOn(node, -1, petSideOf(
  * Everyone else moves as close to their parents and children as the space allows.
  */
 export const placeTogether: NonNullable<Options['coord']> = layers => {
-  const nodeOf = (spot: Spot) => (spot.data.role === 'node' ? spot.data.node.data as unknown as TreeNode : null);
   const areMates = (a: Spot | undefined, b: Spot | undefined) => !!a && !!b && matesOf(a).includes(b);
   const room = new Map<Spot, number[]>();
   for (const layer of layers) {
@@ -268,28 +329,42 @@ export const placeTogether: NonNullable<Options['coord']> = layers => {
 
 export const BELOW_NAME = 116;
 
-/** Partners are joined circle to circle. Children curve down from the middle of that line, or from a single parent's circle, behind the name. */
+/** How far below a couple their two lines have become one. */
+const MERGE = 60;
+/** How far sideways a line takes to turn. */
+const TURN = 64;
+
+/** Partners' lines curve down into one, which leads to their children. A couple without children, on a straight line, has no turn. */
 export function familyLine({ source, target }: Parameters<NonNullable<Options['linkPathFunction']>>[0]): string {
+  /** Down, across at a slight slope and down again, with wide turns between. The slope keeps lines of different couples apart. */
   const path = (x0: number, y0: number, straight: number, x1: number, y1: number) => {
     const y = y0 + straight;
-    const bend = (y + y1) / 2;
-    return `M ${x0} ${y0} L ${x0} ${y} C ${x0} ${bend}, ${x1} ${bend}, ${x1} ${y1}`;
+    const part = Math.min(.5, TURN / Math.abs(x1 - x0));
+    // A line that hardly moves sideways turns earlier, or it would show a kink.
+    const turn = (y1 - y) * (.25 + .15 * Math.min(1, Math.abs(x1 - x0) / TURN / 2));
+    const [turn0, turn1] = [y + turn, y1 - turn];
+    const across = (at: number) => `${x0 + (x1 - x0) * at} ${turn0 + (turn1 - turn0) * at}`;
+    return `M ${x0} ${y0} L ${x0} ${y} Q ${x0} ${turn0}, ${across(part)} L ${across(1 - part)} Q ${x1} ${turn1}, ${x1} ${y1}`;
   };
+  /** Where the line to the children starts. A single parent's starts at their circle and runs behind the name. */
   const middle = (union: TreeNode) => {
     const parents = union.visibleParents as TreeNode[];
-    if (!parents.length) return { x: union.x, y: union.y, drop: 0 };
+    if (!parents.length) return { x: union.x, y: union.y, merge: 0, drop: 0 };
     const xs = parents.map(parent => parent.x);
-    return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: Math.max(...parents.map(parent => parent.y)), drop: BELOW_NAME };
+    const merge = parents.length > 1 && union.visibleChildren.length ? MERGE : 0;
+    return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: Math.max(...parents.map(parent => parent.y)), merge, drop: BELOW_NAME - merge };
   };
   // While people grow or fold away, the library passes bare points instead of people.
   const [from, to] = [source as TreeNode, target as TreeNode];
   if (to.isUnion) {
-    const { x, y, drop } = middle(to);
-    return path(from.x, drop ? from.y : y, 0, x, y);
+    const { x, y, merge, drop } = middle(to);
+    if (!drop) return path(from.x, y, 0, x, y);
+    const turn = x - Math.sign(x - from.x) * MERGE;
+    return `M ${from.x} ${from.y} L ${turn} ${y} C ${(turn + x) / 2} ${y}, ${x} ${y + merge / 2}, ${x} ${y + merge}`;
   }
   if (from.isUnion) {
-    const { x, y, drop } = middle(from);
-    return path(x, y, drop, to.x, to.y - radiusOf(to));
+    const { x, y, merge, drop } = middle(from);
+    return path(x, y + merge, drop, to.x, to.y - radiusOf(to));
   }
   return path(from.x, from.y, 0, to.x, to.y);
 }

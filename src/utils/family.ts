@@ -1,4 +1,4 @@
-import type { Changes, People, Person } from '@/types/family';
+import type { Changes, ParentAs, People, Person } from '@/types/family';
 import { t } from './language';
 
 export const EMPTY_PERSON: Person = {
@@ -75,6 +75,14 @@ const belongingTo = (people: People, id: string, kind?: 'pet') =>
   Object.keys(people).filter(other => people[other].kind === kind && parentsOf(people, other).includes(id)).sort(byBirth(people));
 
 export const childrenOf = (people: People, id: string) => belongingTo(people, id);
+
+/** What the other parent of someone's children leaves for them: a child has one mother and one father. */
+export const parentAsLeft = (people: People, children: string[], id?: string): ParentAs | undefined => {
+  const taken = children.flatMap(child => parentsOf(people, child)).filter(other => other !== id).map(other => people[other].parentAs).find(Boolean);
+  return taken && (taken === 'mother' ? 'father' : 'mother');
+};
+
+export const parentAsOf = (people: People, id: string) => people[id].parentAs ?? parentAsLeft(people, childrenOf(people, id), id);
 
 export const petsOf = (people: People, id: string) => belongingTo(people, id, 'pet');
 

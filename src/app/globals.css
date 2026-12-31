@@ -49,14 +49,14 @@ main h1 { position: absolute; z-index: 5; top: 20px; left: 24px; pointer-events:
 /* The tree runs behind the title and buttons. --strip is the height they take when it is framed. */
 .tree { --strip: 116px; position: absolute; inset: 0; }
 .tree > div { height: 100%; }
-.svg-container svg { display: block; width: 100%; height: 100%; cursor: grab; user-select: none; -webkit-user-select: none; }
+.svg-container svg { display: block; width: 100%; height: 100%; cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
 .svg-container svg:active { cursor: grabbing; }
 .svg-container path { fill: none; stroke: var(--ink); stroke-width: 2px; transition: stroke-width .3s, stroke .3s; }
 .svg-container path[data-join=step] { stroke-dasharray: 7 6; }
 .svg-container path[data-join=former] { stroke-dasharray: 2 8; }
 /* A pet: a smaller circle beside its owner, on a dotted line */
 .svg-container .pet { overflow: visible; }
-.svg-container .leash { stroke: var(--ink); stroke-width: 3px; stroke-linecap: round; stroke-dasharray: 0 7; }
+.svg-container .leash { stroke: var(--ink); stroke-width: 3px; stroke-linecap: round; stroke-dasharray: 0 7; transition: stroke .25s; }
 .svg-container .leash[data-state=faded] { stroke: var(--hair); }
 .svg-container .paw { fill: var(--ink); stroke: none; pointer-events: none; }
 .svg-container [data-state=faded] > .paw { fill: var(--hair); }
@@ -66,7 +66,8 @@ main h1 { position: absolute; z-index: 5; top: 20px; left: 24px; pointer-events:
 /* Solid: has relatives folded away */
 .svg-container .extendable { fill: var(--ink); }
 .svg-container [data-person]:is(:hover, :focus-visible) > circle { stroke-width: 6px; }
-.svg-container image { filter: grayscale(1) contrast(1.08); pointer-events: none; }
+.svg-container image { filter: grayscale(1) contrast(1.08); pointer-events: none; transition: opacity .3s; }
+.svg-container :is(.initials, .paw, tspan) { transition: fill .3s; }
 .svg-container text { text-anchor: middle; font-size: 14px; fill: var(--soft); paint-order: stroke; stroke: var(--paper); stroke-width: 7px; stroke-linejoin: round; }
 .svg-container .initials { font-size: 34px; font-weight: 500; fill: var(--ink); stroke: none; pointer-events: none; }
 .svg-container .extendable + .initials { fill: var(--paper); }
@@ -87,18 +88,34 @@ main h1 { position: absolute; z-index: 5; top: 20px; left: 24px; pointer-events:
 [data-state=open] > .name-bar { fill: var(--ink); }
 .svg-container [data-state=hidden], .tooltip { display: none; }
 
-/* Hovering: the direct bloodline draws itself outward from that person, one generation after another */
-.svg-container[data-tracing] svg > g > * { --ink: #d2d2d2; --soft: #d2d2d2; --faint: #d2d2d2; }
+/* Someone new: appears when the line that sprouts towards them arrives */
+[data-new] > :not(.pet, .leash) { animation: arrive .5s cubic-bezier(.3, 1.5, .5, 1) var(--at) backwards; }
+.leash[data-new] { animation: arrive .3s ease-out calc(var(--at) - .25s) backwards; }
+@keyframes arrive { from { scale: 0; } }
+
+/* Someone who was removed, on their way out of the window */
+.tree > .thrown { position: fixed; z-index: 4; width: 1px; height: 1px; pointer-events: none; }
+.thrown svg { overflow: visible; }
+
+/* Hovering: everyone dims, and the direct bloodline lights up as one line flows outward from that person. --at is when it arrives */
+.svg-container[data-tracing] svg > g > * { --ink: #d2d2d2; --soft: #d2d2d2; --faint: #d2d2d2; --dim: #d2d2d2; }
 .svg-container svg > g > [data-blood] { --ink: #000; --soft: #6b6b6b; --hair: #000; --faint: #000; }
-.svg-container[data-tracing] :not([data-blood]) > image { opacity: .25; }
-.svg-container [data-blood] > image { opacity: 1; }
-.svg-container path[data-blood] { stroke: var(--ink); stroke-width: 5px; animation: thin calc(var(--order) * .16s); }
-.svg-container path[data-blood]:not([data-join=step], [data-join=former]) { stroke-dasharray: 1; animation: thin calc(var(--order) * .16s), draw .3s ease-out calc(var(--order) * .16s); }
-.svg-container path[data-blood=up] { --from: -1; }
-.svg-container [data-person][data-blood] > :is(circle, image, .initials) { animation: swell .5s ease-out calc(var(--order) * .16s); }
-@keyframes thin { from, to { stroke-width: 2px; } }
-@keyframes draw { from { stroke-dashoffset: var(--from, 1); } }
-@keyframes swell { 45% { transform: scale(1.14); } }
+.svg-container[data-tracing] image { opacity: .25; }
+.svg-container [data-blood] image { opacity: 1; }
+.svg-container .trace { overflow: visible; }
+.trace polyline { fill: none; stroke: #000; stroke-width: 5px; stroke-linejoin: round; stroke-dasharray: 1; animation: draw var(--for) linear var(--at) backwards; }
+/* The open person is solid already, so they stay as they are */
+.svg-container [data-blood=line]:not([data-state=open]) :is(circle, .leash) { animation: light-line .35s ease-out var(--at) backwards, dim-line .25s; }
+.svg-container [data-blood=line]:not([data-state=open]) :is(.initials, .paw, tspan) { animation: light-text .35s ease-out var(--at) backwards, dim-text .25s; }
+.svg-container [data-blood=line]:not([data-state=open]) image { animation: light-image .35s ease-out var(--at) backwards, dim-image .25s; }
+.svg-container [data-state=faded] { --was: var(--dim); }
+@keyframes draw { from { stroke-dashoffset: 1; } }
+@keyframes light-line { from { stroke: var(--dim); } }
+@keyframes light-text { from { fill: var(--dim); } }
+@keyframes light-image { from { opacity: .25; } }
+@keyframes dim-line { from { stroke: var(--was, #000); } to { stroke: var(--dim); } }
+@keyframes dim-text { from { fill: var(--was, #000); } to { fill: var(--dim); } }
+@keyframes dim-image { from { opacity: 1; } to { opacity: .25; } }
 @media (prefers-reduced-motion: reduce) { .svg-container * { transition: none; animation: none !important; } }
 
 .toolbar { position: absolute; z-index: 5; top: 16px; right: 24px; display: flex; gap: 24px; align-items: center; }
@@ -171,7 +188,7 @@ aside.profile { padding: 0; }
 .details details { border-top: 1px solid var(--hair); }
 .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 4px 0 24px; }
 .choices button { min-height: 44px; border-color: var(--soft); }
-.choices :is(button:hover, [aria-pressed=true]) { background: var(--ink); color: var(--paper); }
+.choices :is(button:hover:enabled, [aria-pressed=true]) { background: var(--ink); color: var(--paper); }
 .details .remove { align-self: center; margin: 28px 0 0; color: var(--soft); }
 .link { min-height: 32px; padding: 0; border: 0; border-radius: 2px; text-align: left; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--soft); }
 .link:hover { background: none; text-decoration-color: currentColor; }
@@ -211,9 +228,11 @@ aside:has(.person-form) { padding: 40px 48px 0; }
 /* The line that joins a couple, from the edge of one circle to the next */
 .couple > * + .kin .node::before { content: ''; position: absolute; top: 21px; right: calc(100% + 2px); width: 68px; border-top: 2px solid var(--ink); }
 .couple:has(.kin + .kin)::after { content: ''; position: absolute; top: 24px; bottom: 0; left: calc(50% - 1px); border-left: 2px solid; }
-/* A partner stands to the left, so the new circle stays above its name */
+/* A partner stands to the left, or to the right of a mother, so the new circle stays above its name */
 .couple:has(> .node) > .kin { position: absolute; top: 20px; right: calc(100% + 8px); }
 .kin + .node::before { content: ''; position: absolute; top: 40px; right: calc(100% + 3px); width: 42px; border-top: 2px solid var(--ink); }
+.couple.mother:has(> .node) > .kin { right: auto; left: calc(100% + 8px); }
+.mother > .kin + .node::before { right: auto; left: calc(100% + 3px); }
 .pet .kin + .node::before { border-top: 3px dotted; }
 .names { display: flex; gap: 16px; width: 100%; margin-top: 16px; }
 .name-field { flex: 1; padding: 4px 0; border: 0; font-size: 26px; font-weight: 600; line-height: 1.15; letter-spacing: -.02em; text-align: center; outline: 0; }
@@ -247,25 +266,66 @@ dialog form { display: grid; grid-template-columns: 2fr 1fr auto; gap: 0 12px; a
 
 .message { position: fixed; z-index: 20; bottom: 72px; left: 50%; translate: -50%; width: max-content; max-width: calc(100vw - 32px); padding: 12px 20px; background: #000; color: #fff; border: 1px solid #fff; }
 
-@media (max-width: 760px) {
+.handle { display: none; }
+/* A finger leaves whatever it touched last hovered */
+@media (hover: none) {
+  button:not(.primary):hover, .button:hover { background: none; }
+  :is(.zoom, .name-tabs, .photos) button:hover { background: var(--paper); color: inherit; }
+  .results button:hover { background: var(--paper); color: var(--ink); }
+  .choices [aria-pressed=true]:hover { background: var(--ink); color: var(--paper); }
+  .name-tabs button:not(.current, [aria-pressed=true]):hover, .language button:not([aria-pressed=true]):hover { color: var(--soft); }
+  .svg-container [data-person]:not([data-state=open], :focus-visible):hover > circle { stroke-width: 2.5px; }
+}
+@media (pointer: coarse) {
+  .link { min-height: 44px; }
+  .delete { min-width: 40px; min-height: 40px; border-radius: 20px; }
+}
+
+/* A phone held upright: the panel is a sheet that comes up from below */
+@media (max-width: 760px) and (min-height: 440px) {
   .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
-  aside { width: auto; height: 64dvh; padding: 8px 20px 40px; }
-  aside:has(.person-form) { padding: 24px 24px 0; }
+  aside { width: auto; height: 64dvh; padding: 8px 20px 40px; transition: height .3s cubic-bezier(.2, .8, .2, 1); }
+  aside[data-tall=true] { height: 92dvh; }
+  .handle { position: sticky; z-index: 3; top: 0; display: grid; width: 100%; min-height: 32px; margin-bottom: -32px; padding: 0; border: 0; touch-action: none; }
+  aside:not(:has(.cover)) .handle { background: var(--paper); }
+  .handle::before { content: ''; width: 40px; height: 5px; border-radius: 3px; background: #fff; box-shadow: 0 0 0 1px #000; }
+  /* Naming someone takes the whole screen, because the keyboard needs half of it */
+  aside:has(.person-form) { position: fixed; z-index: 10; inset: 0; height: auto; padding: 24px 24px 0; }
   :is(.person-form, .details) > .actions { padding: 16px 0 24px; }
-  main h1 { font-size: 22px; top: 62px; left: 20px; }
-  .tree { --strip: 140px; }
-  .name-tabs { top: 92px; padding: 0 20px; }
-  .toolbar { left: 20px; top: 8px; }
-  .search { flex: 1; width: auto; }
-  .toolbar .language { position: absolute; top: 48px; right: -6px; }
+  main h1 { font-size: 24px; top: 16px; left: 20px; }
+  .tree { --strip: 146px; }
+  .toolbar { left: 20px; right: 20px; top: 8px; flex-wrap: wrap; justify-content: flex-end; gap: 0 14px; }
+  .language { margin-right: -6px; }
+  .search { order: 1; flex: 1 0 100%; }
+  .name-tabs { top: 102px; padding: 0 20px; }
   .sample-note { left: 20px; right: 20px; bottom: 60px; }
   .sample-note .link { flex: none; }
   .app:has(aside) .tree { --strip: 0px; }
-  .app:has(aside) :is(h1, .toolbar, .name-tabs, .sample-note) { display: none; }
-  .details { padding: 24px 24px 0; }
+  .app:has(aside) :is(h1, .toolbar, .name-tabs, .sample-note, .zoom [data-zoom]) { display: none; }
+  .details { padding: 32px 24px 0; }
+  .no-photo { margin-bottom: 8px; }
+  .no-photo .node { width: 96px; height: 96px; font-size: 34px; }
+  .details .no-photo { gap: 0; margin-bottom: 4px; }
   .cover { height: calc(100% - 190px); }
+  /* Pulled up, there is more to read, not more photo */
+  aside[data-tall=true] .cover { height: calc(64dvh - 190px); }
   dialog form { grid-template-columns: 1fr; }
   dialog form .primary { margin-top: 14px; }
+}
+/* A phone on its side: the panel stays beside the tree, and everything moves closer together */
+@media (max-height: 439px) {
+  main h1 { top: 12px; }
+  .toolbar { top: 6px; gap: 16px; }
+  .name-tabs { top: 48px; }
+  .tree { --strip: 84px; }
+  aside { width: min(360px, 50vw); }
+  .details, aside:has(.person-form) { padding: 20px 24px 0; }
+  .details .no-photo { margin-bottom: 4px; }
+  .no-photo .node { width: 72px; height: 72px; font-size: 26px; }
+  .cover { height: calc(100% - 150px); }
+  :is(.person-form, .details) > .actions { padding: 10px 0; }
+  .person-form h2, .place { margin-bottom: 20px; }
+  .app:has(aside) :is(.toolbar, .name-tabs, .zoom [data-zoom]) { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
@@ -284,5 +344,10 @@ main.account h1 { position: static; margin: 24px 0 12px; }
 .account li a { color: inherit; text-underline-offset: 3px; }
 a.link { display: inline-flex; align-items: center; color: inherit; flex: none; }
 .mine { display: flex; gap: 24px; }
-/* On a phone these sit beside the title, so the search box keeps its room */
-@media (max-width: 760px) { .mine { position: absolute; top: 48px; right: 82px; gap: 16px; } .mine .link { min-height: 44px; } }
+/* On a phone these share a row with the search box */
+@media (max-width: 760px) and (min-height: 440px) {
+  .toolbar:has(.mine)::after { content: ''; order: 1; flex-basis: 100%; }
+  .mine { order: 3; gap: 14px; }
+  .mine .link { min-height: 44px; }
+  .toolbar:has(.mine) .search { order: 2; flex: 1 1 100px; }
+}
