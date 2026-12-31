@@ -178,7 +178,10 @@ export default function TreeCanvas({ people, selected, fileUrl, onSelect }: Prop
 
   /** Shows all these people, or the area around one of them when names would get too small to read. */
   const frame = useCallback((shown: TreeNode[], middle: TreeNode, largest: number, smallest: number) => {
-    const { width, height } = viewOf(tree!).svg.node().getBoundingClientRect();
+    const svg = viewOf(tree!).svg.node();
+    const strip = parseFloat(getComputedStyle(svg).getPropertyValue('--strip'));
+    const { width, height: full } = svg.getBoundingClientRect();
+    const height = full - strip;
     const [left, right] = [Math.min(...shown.map(n => edgesOf(n)[0])), Math.max(...shown.map(n => edgesOf(n)[1]))];
     const [top, bottom] = [Math.min(...shown.map(n => n.y)) - RADIUS, Math.max(...shown.map(n => n.y)) + BELOW_NAME];
     // Clear of the buttons in the lowest 56 pixels.
@@ -186,7 +189,7 @@ export default function TreeCanvas({ people, selected, fileUrl, onSelect }: Prop
     const scale = Math.max(smallest, Math.min(largest, across, down));
     move(scale,
       scale > across ? middle.x : (left + right) / 2,
-      scale > down ? Math.max(middle.y, top + (height / 2 - 16) / scale) : (top + bottom) / 2 + 20 / scale);
+      (scale > down ? Math.max(middle.y, top + (height / 2 - 16) / scale) : (top + bottom) / 2 + 20 / scale) - strip / 2 / scale);
   }, [tree, move]);
   const fit = useCallback((smallest = 0) => {
     if (tree!.root) frame(nodesOf(tree!).filter(node => node.data.visible), tree!.root as TreeNode, 1.25, smallest);

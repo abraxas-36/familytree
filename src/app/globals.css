@@ -45,7 +45,8 @@ option { color: #000; background: #fff; }
 
 /* Tree: drawn by js_family_tree as circles, lines and labels */
 main h1 { position: absolute; z-index: 5; top: 20px; left: 24px; pointer-events: none; }
-.tree { position: absolute; inset: 116px 0 0; }
+/* The tree runs behind the title and buttons. --strip is the height they take when it is framed. */
+.tree { --strip: 116px; position: absolute; inset: 0; }
 .tree > div { height: 100%; }
 .svg-container svg { display: block; width: 100%; height: 100%; cursor: grab; user-select: none; -webkit-user-select: none; }
 .svg-container svg:active { cursor: grabbing; }
@@ -88,14 +89,16 @@ main h1 { position: absolute; z-index: 5; top: 20px; left: 24px; pointer-events:
 .toolbar { position: absolute; z-index: 5; top: 16px; right: 24px; display: flex; gap: 24px; align-items: center; }
 .toolbar > .link { background: var(--paper); }
 /* Names to filter by. A long list scrolls sideways */
-.name-tabs { position: absolute; z-index: 3; top: 68px; left: 0; right: 0; padding: 0 24px; display: flex; gap: 20px; overflow-x: auto; scrollbar-width: none; }
-.name-tabs button { flex: none; min-height: 44px; padding: 0; border: 0; color: var(--soft); }
-.name-tabs button:hover { background: none; color: var(--ink); }
+.name-tabs { position: absolute; z-index: 3; top: 68px; left: 0; max-width: 100%; padding: 0 24px; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+.name-tabs > * { flex: none; background: var(--paper); }
+.name-tabs button { min-height: 44px; padding: 0 8px; border: 0; color: var(--soft); }
+.name-tabs > :first-child { margin-left: -8px; }
+.name-tabs button:hover { background: var(--paper); color: var(--ink); }
 .name-tabs button[aria-pressed=true] { color: var(--ink); font-weight: 600; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
 .name-tabs .current { gap: 8px; color: var(--ink); font-weight: 600; }
 .name-tabs .current::after { content: ''; width: 7px; height: 7px; border: solid; border-width: 0 2px 2px 0; transform: rotate(-45deg); transition: transform .2s; }
 .name-tabs .current[aria-expanded=true]::after { transform: rotate(135deg); }
-.name-tabs small { align-self: center; flex: none; }
+.name-tabs small { padding: 12px 8px; }
 .search { position: relative; width: 200px; background: var(--paper); border-bottom: 1.5px solid var(--ink); }
 .search:focus-within { box-shadow: 0 1.5px var(--ink); }
 .search input { border: 0; padding: 0; height: 44px; outline: 0; }
@@ -218,13 +221,13 @@ dialog form { display: grid; grid-template-columns: 2fr 1fr auto; gap: 0 12px; a
   aside:has(.person-form) { padding: 24px 24px 0; }
   .person-form .actions { padding: 16px 0 24px; }
   main h1 { font-size: 22px; top: 62px; left: 20px; }
-  .tree { inset: 140px 0 0; }
+  .tree { --strip: 140px; }
   .name-tabs { top: 92px; padding: 0 20px; }
   .toolbar { left: 20px; top: 8px; }
   .search { flex: 1; width: auto; }
   .sample-note { left: 20px; right: 20px; bottom: 60px; }
   .sample-note .link { flex: none; }
-  .app:has(aside) .tree { inset: 0; }
+  .app:has(aside) .tree { --strip: 0px; }
   .app:has(aside) :is(h1, .toolbar, .name-tabs, .sample-note) { display: none; }
   .details { padding-inline: 20px 68px; }
   .cover { height: calc(100% - 110px); }
