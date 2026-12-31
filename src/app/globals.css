@@ -91,10 +91,11 @@ main h1 { position: absolute; z-index: 5; top: 20px; left: 24px; pointer-events:
 .svg-container svg > g > [data-blood] { --ink: #000; --soft: #6b6b6b; --hair: #000; --faint: #000; }
 .svg-container[data-tracing] :not([data-blood]) > image { opacity: .25; }
 .svg-container [data-blood] > image { opacity: 1; }
-.svg-container path[data-blood] { stroke: var(--ink); stroke-width: 5px; transition-delay: calc(var(--order) * .16s); }
-.svg-container path[data-blood]:not([data-join=step], [data-join=former]) { stroke-dasharray: 1; animation: draw .3s ease-out calc(var(--order) * .16s); }
+.svg-container path[data-blood] { stroke: var(--ink); stroke-width: 5px; animation: thin calc(var(--order) * .16s); }
+.svg-container path[data-blood]:not([data-join=step], [data-join=former]) { stroke-dasharray: 1; animation: thin calc(var(--order) * .16s), draw .3s ease-out calc(var(--order) * .16s); }
 .svg-container path[data-blood=up] { --from: -1; }
 .svg-container [data-person][data-blood] > :is(circle, image, .initials) { animation: swell .5s ease-out calc(var(--order) * .16s); }
+@keyframes thin { from, to { stroke-width: 2px; } }
 @keyframes draw { from { stroke-dashoffset: var(--from, 1); } }
 @keyframes swell { 45% { transform: scale(1.14); } }
 @media (prefers-reduced-motion: reduce) { .svg-container * { transition: none; animation: none !important; } }
