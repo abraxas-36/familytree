@@ -18,7 +18,7 @@ export function webAddress(text: string): URL | null {
 
 /** Someone nobody has named yet, such as the parent two siblings share. */
 const UNKNOWN = '?';
-const isUnknown = (person: Person) => person.name === UNKNOWN;
+export const isUnknown = (person: Person) => person.name === UNKNOWN;
 export const nameOf = (person: Person) => (isUnknown(person) ? t('Unknown') : person.name);
 
 export const year = (date: string) => date.match(/\d{4}/)?.[0] ?? '';

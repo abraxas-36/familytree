@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Changes, FamilyFile, FileKind, Person, Tree } from '@/types/family';
 import { addBetween, applyChanges, type Between, childrenOf, deletePeople, EMPTY_PERSON, fileIdsOf, isFormer, nameOf, parentsOf, partnersOf, peopleNamed, savePerson, stepParentsOf, unknownIn } from '@/utils/family';
 import { makePortrait, uploadFile } from '@/utils/files';
@@ -35,7 +35,17 @@ const restoreDraft = (): Draft | null => {
 /** Where the panel comes up from below, as in globals.css. */
 const PHONE = '(max-width: 760px) and (min-height: 440px)';
 
-export default function FamilyApp({ store }: { store: Store }) {
+const WAITING: Text = 'Sent for approval. It appears on the tree once it is approved.';
+
+interface Props {
+  store: Store;
+  /** The person on the tree who is signed in. */
+  me?: string;
+  /** More links for the toolbar. */
+  children?: ReactNode;
+}
+
+export default function FamilyApp({ store, me, children }: Props) {
   useLanguage();
   const [tree, setTree] = useState<Tree | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -47,6 +57,7 @@ export default function FamilyApp({ store }: { store: Store }) {
   const [tall, setTall] = useState(false);
   const app = useRef<HTMLDivElement>(null);
   const dirty = useRef(false);
+  const waiting = useRef(false);
   // Uploads take a while, so they must build on the newest tree, not the one they started with.
   const latest = useRef<Tree | null>(null);
 
@@ -134,13 +145,15 @@ export default function FamilyApp({ store }: { store: Store }) {
   /** Saves and reports trouble. Resolves to whether it worked. */
   const save = async (changes: Changes) => {
     try {
-      await store.save(changes);
+      waiting.current = await store.save(changes) === 'waiting';
+      if (waiting.current) setMessage(t(WAITING));
       return true;
     } catch (error) {
       setMessage(t('That did not save: {0}', (error as Error).message));
       return false;
     }
   };
+  const report = (text: string) => setMessage(waiting.current ? t(WAITING) : text);
   const updatePerson = (id: string, change: (person: Person) => Person) => {
     const person = latest.current?.people[id];
     return person ? save({ [id]: change(person) }) : Promise.resolve(false);
@@ -201,13 +214,13 @@ export default function FamilyApp({ store }: { store: Store }) {
     const between = draft!.between && people[draft!.between.child] ? addBetween(people, draft!.between) : {};
     if (!await save({ ...between, ...savePerson(applyChanges(people, between), id, full, draft!.childId) })) return;
     closeForm();
-    setSelected(id);
+    if (!waiting.current) setSelected(id);
   };
   const removePeople = async (ids: string[]) => {
     const files = ids.flatMap(id => fileIdsOf(people[id]));
     if (!await save(deletePeople(people, ids))) return;
     closeForm();
-    setSelected(null);
+    if (!waiting.current) setSelected(null);
     await store.remove(files);
   };
 
@@ -230,7 +243,8 @@ export default function FamilyApp({ store }: { store: Store }) {
         refused.push(`${file.name}: ${(error as Error).message}`);
       }
     }
-    setMessage(refused.length ? t('Not added. {0}.', refused.join('. ')) : t(files.length > 1 ? '{0} files added.' : '{0} file added.', files.length));
+    if (refused.length) setMessage(t('Not added. {0}.', refused.join('. ')));
+    else report(t(files.length > 1 ? '{0} files added.' : '{0} file added.', files.length));
   };
 
   const file = current ? people[current].files.find(f => f.id === openFile) : undefined;
@@ -250,7 +264,7 @@ export default function FamilyApp({ store }: { store: Store }) {
       return { ...rest, files };
     });
     if (!saved) return;
-    setMessage(t('Deleted {0}.', gone.title || t('the file')));
+    report(t('Deleted {0}.', gone.title || t('the file')));
     await store.remove(removed.filter((id): id is string => !!id));
   };
   const useAsPortrait = async () => {
@@ -260,7 +274,7 @@ export default function FamilyApp({ store }: { store: Store }) {
     try {
       const portrait = await makePortrait(store, await (await fetch(fileUrl(file!.id))).blob());
       if (await updatePerson(id, person => ({ ...person, portrait, portraitOf: file!.id }))) {
-        setMessage(t('Portrait updated.'));
+        report(t('Portrait updated.'));
         if (old) await store.remove([old]);
       }
     } catch (error) {
@@ -278,6 +292,12 @@ export default function FamilyApp({ store }: { store: Store }) {
         <div className="toolbar">
           <SearchBox people={people} onSelect={select} />
           {canEdit && !isEmpty && <button className="link" onClick={() => openForm('Add a person', {})}>{t('Add person')}</button>}
+          {children && (
+            <div className="mine">
+              {me && people[me] && <button className="link" onClick={() => select(me)}>{t('My profile')}</button>}
+              {children}
+            </div>
+          )}
           <LanguageSwitch />
         </div>
         {!isEmpty && <NameTabs people={people} filter={filter} onChange={next => { select(null); setFilter(next); }} />}

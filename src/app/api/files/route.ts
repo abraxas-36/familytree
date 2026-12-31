@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server';
-import { refuse } from '@/server/auth';
+import { requireMember } from '@/server/auth';
 import { saveFile } from '@/server/storage';
 import { MAX_FILE_BYTES } from '@/utils/files';
 
 export async function PUT(request: Request) {
-  const refusal = await refuse();
-  if (refusal) return refusal;
+  const account = await requireMember();
+  if (account instanceof NextResponse) return account;
   if (Number(request.headers.get('content-length')) > MAX_FILE_BYTES) {
     return NextResponse.json({ error: 'the file is over the 32 MB limit' }, { status: 413 });
   }
