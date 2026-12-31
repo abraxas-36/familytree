@@ -88,6 +88,11 @@ main h1 { position: absolute; z-index: 5; top: 20px; left: 24px; pointer-events:
 [data-state=open] > .name-bar { fill: var(--ink); }
 .svg-container [data-state=hidden], .tooltip { display: none; }
 
+/* Someone new: appears when the line that sprouts towards them arrives */
+[data-new] > :not(.pet, .leash) { animation: arrive .5s cubic-bezier(.3, 1.5, .5, 1) var(--at) backwards; }
+.leash[data-new] { animation: arrive .3s ease-out calc(var(--at) - .25s) backwards; }
+@keyframes arrive { from { scale: 0; } }
+
 /* Someone who was removed, on their way out of the window */
 .tree > .thrown { position: fixed; z-index: 4; width: 1px; height: 1px; pointer-events: none; }
 .thrown svg { overflow: visible; }

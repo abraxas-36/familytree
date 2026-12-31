@@ -20,34 +20,45 @@ declare global {
   interface Window { claude?: { use(name: string): Promise<unknown> } }
 }
 
-const pageStore = (db: Db, assets: Assets | null): Store => ({
-  canEdit: !!assets,
-  subscribe(onTree, onError) {
-    const slow = setTimeout(() => onError(t('The family cannot be reached yet. Still trying…')), 10000);
-    const stop = db.collection('people').onSnapshot(({ docs, metadata }) => {
-      if (metadata.fromCache && !docs.length) return;
-      clearTimeout(slow);
-      onTree({ people: Object.fromEntries(docs.map(doc => [doc.id, doc.data()])) });
-    }, error => {
-      clearTimeout(slow);
-      onError(t('The tree stopped updating: {0}', error.message));
-    });
-    return () => { clearTimeout(slow); stop(); };
-  },
-  async save(changes) {
-    // Links are rewritten before anyone is deleted, so a failure halfway leaves nobody pointing at a gap.
-    const entries = Object.entries(changes).sort(([, a], [, b]) => Number(!a) - Number(!b));
-    for (const [id, person] of entries) {
-      const doc = db.doc(`people/${id}`);
-      await (person ? doc.set(JSON.parse(JSON.stringify(person))) : doc.delete());
-    }
-  },
-  upload: async (blob, type) => (await assets!.upload(blob, { type })).id,
-  async remove(ids) {
-    for (const id of ids) await assets!.delete(id).catch(console.error);
-  },
-  fileUrl: id => `/_blob/${encodeURIComponent(id)}`,
-});
+const pageStore = (db: Db, assets: Assets | null): Store => {
+  // Someone new and their links are separate documents. The tree changes once, when all of them are saved.
+  let saving = 0;
+  let show = () => {};
+  return {
+    canEdit: !!assets,
+    subscribe(onTree, onError) {
+      const slow = setTimeout(() => onError(t('The family cannot be reached yet. Still trying…')), 10000);
+      const stop = db.collection('people').onSnapshot(({ docs, metadata }) => {
+        if (metadata.fromCache && !docs.length) return;
+        clearTimeout(slow);
+        show = () => onTree({ people: Object.fromEntries(docs.map(doc => [doc.id, doc.data()])) });
+        if (!saving) show();
+      }, error => {
+        clearTimeout(slow);
+        onError(t('The tree stopped updating: {0}', error.message));
+      });
+      return () => { clearTimeout(slow); stop(); };
+    },
+    async save(changes) {
+      // Links are rewritten before anyone is deleted, so a failure halfway leaves nobody pointing at a gap.
+      const entries = Object.entries(changes).sort(([, a], [, b]) => Number(!a) - Number(!b));
+      saving++;
+      try {
+        for (const [id, person] of entries) {
+          const doc = db.doc(`people/${id}`);
+          await (person ? doc.set(JSON.parse(JSON.stringify(person))) : doc.delete());
+        }
+      } finally {
+        if (!--saving) show();
+      }
+    },
+    upload: async (blob, type) => (await assets!.upload(blob, { type })).id,
+    async remove(ids) {
+      for (const id of ids) await assets!.delete(id).catch(console.error);
+    },
+    fileUrl: id => `/_blob/${encodeURIComponent(id)}`,
+  };
+};
 
 async function start() {
   const capability = async (name: string) => window.claude?.use(name).catch(() => null) ?? null;
