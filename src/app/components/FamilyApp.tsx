@@ -65,6 +65,7 @@ export default function FamilyApp({ store }: { store: Store }) {
     if (dirty.current) setMessage('Save or cancel your changes first.');
     return !dirty.current;
   }, []);
+  const setDirty = useCallback((value: boolean) => { dirty.current = value; }, []);
   const select = useCallback((id: string | null) => {
     if (!mayLeaveForm()) return;
     setDraft(null);
@@ -248,6 +249,7 @@ export default function FamilyApp({ store }: { store: Store }) {
           {draft
             ? <PersonForm people={people} draft={draft} fileUrl={fileUrl} onDirty={rememberDraft} onSave={saveDraft} onCancel={closeForm} />
             : <PersonPanel people={people} id={current!} canEdit={canEdit} fileUrl={fileUrl} onSelect={select} onEdit={() => editCurrent()} onAddLink={() => editCurrent(true)}
+                onDirty={setDirty} onRename={name => updatePerson(current!, person => ({ ...person, ...name, sample: false }))}
                 onRemove={() => removePeople([current!])}
                 onAddRelative={addRelative} onUpload={upload} onOpenFile={f => setOpenFile(f.id)} onDeleteFile={deleteFile} />}
         </aside>
