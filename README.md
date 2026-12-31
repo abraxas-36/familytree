@@ -36,8 +36,8 @@ On the Account page, choose who you are on the tree.
 - Relatives join with the family password, their name, their email and a password of their own.
   They see nothing until the owner confirms who they are on the tree.
 - They can add straight away to themselves, their partner, parents, children, brothers and sisters, grandparents and
-  great-grandparents, grandchildren and great-grandchildren, aunts and uncles, nieces and nephews, first and second
-  cousins, step-parents, step-siblings and stepchildren, and the pets of all of these.
+  great-grandparents, grandchildren and great-grandchildren, aunts and uncles, great-aunts and great-uncles, nieces and
+  nephews, first and second cousins, their parents' first cousins, step-parents, step-siblings and stepchildren, and the pets of all of these.
 - Everything else waits for the owner on the Account page. So does removing a person, a family link, or a file from
   someone else's profile, and linking people in a way that would bring more relatives within reach.
 - Everyone who is confirmed can see the whole tree and its files.

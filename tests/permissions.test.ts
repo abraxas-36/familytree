@@ -14,12 +14,12 @@ const family: People = {
   grandkid: person(['kid']), greatgrandkid: person(['grandkid']), gggkid: person(['greatgrandkid']),
   aunt: person(['g'], { partners: ['uncle', 'exUncle'], former: ['exUncle'] }), uncle: person(), exUncle: person(),
   cousin: person(['aunt']), cousinsKid: person(['cousin']), niece: person(['sister']), grandniece: person(['niece']),
-  greatAunt: person(['gg']), mumsCousin: person(['greatAunt']), secondCousin: person(['mumsCousin'], { partners: ['theirWife'] }), theirWife: person(),
+  greatAunt: person(['gg'], { partners: ['greatUncle'] }), greatUncle: person(), mumsCousin: person(['greatAunt']), secondCousin: person(['mumsCousin'], { partners: ['theirWife'] }), theirWife: person(),
   far: person(['gg4']), farther: person(['far']), wife: person(['wifesMum']), wifesMum: person(),
   stepdad: person(), stepsister: person(['stepdad']), rex: person(['cousin'], { kind: 'pet' }), stranger: person(),
 };
 const close = ['me', 'wife', 'mum', 'dad', 'stepdad', 'sister', 'stepsister', 'g', 'gg', 'kid', 'grandkid', 'greatgrandkid',
-  'aunt', 'uncle', 'cousin', 'secondCousin', 'niece', 'rex'];
+  'aunt', 'uncle', 'cousin', 'secondCousin', 'niece', 'rex', 'greatAunt', 'greatUncle', 'mumsCousin'];
 const may = (changes: Parameters<typeof mayApply>[2]) => mayApply(family, 'me', changes);
 
 test('exactly the relatives Tyler listed can be added to without approval', () => {

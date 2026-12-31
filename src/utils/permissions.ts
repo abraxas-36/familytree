@@ -6,7 +6,7 @@ import {
 import { FILE_TYPES } from './files';
 
 /** Generations up to a shared ancestor, then down: 1 up and 1 down is a sibling, 3 and 3 a second cousin. */
-const CLOSE_STEPS = [[0, 1], [0, 2], [0, 3], [1, 0], [2, 0], [3, 0], [1, 1], [2, 1], [1, 2], [2, 2], [3, 3]];
+const CLOSE_STEPS = [[0, 1], [0, 2], [0, 3], [1, 0], [2, 0], [3, 0], [1, 1], [2, 1], [1, 2], [2, 2], [3, 1], [3, 2], [3, 3]];
 const CLOSE_ROLES = ['Partner', 'Step-parent', 'Step-sibling', 'Stepchild'];
 
 /** Everyone this person may add to without approval, themselves included. */
@@ -20,8 +20,8 @@ export function closeTo(people: People, me: string | undefined): Set<string> {
   const close = new Set([me]);
   for (const [up, down] of CLOSE_STEPS) climb(climb([me], up, parentsOf), down, childrenOf).forEach(id => close.add(id));
   for (const [id, role] of relationsOf(people, me)) if (CLOSE_ROLES.includes(role)) close.add(id);
-  // An aunt's husband is an uncle too.
-  for (const aunt of climb(climb([me], 2, parentsOf), 1, childrenOf)) {
+  // An aunt's husband is an uncle too, and so is a great-aunt's.
+  for (const aunt of [2, 3].flatMap(up => climb(climb([me], up, parentsOf), 1, childrenOf))) {
     partnersOf(people, aunt).filter(id => !isFormer(people, aunt, id)).forEach(id => close.add(id));
   }
   [...close].flatMap(id => petsOf(people, id)).forEach(id => close.add(id));
