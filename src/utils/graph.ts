@@ -212,14 +212,19 @@ export const keepCouplesTogether: NonNullable<Options['decross']> = layers => {
 
   layers.forEach(settle);
   let fewest = straighten();
-  /** Keeps a change only when it frees a line. */
+  /** Keeps a change only when it frees a line, settled or as it is, because settling can also undo a good order. */
   const attempt = (change: () => void) => {
     if (!fewest) return;
-    const before = layers.map(layer => [...layer]);
+    let best = layers.map(layer => [...layer]);
+    const compare = (now: number) => {
+      if (now >= fewest) return;
+      fewest = now;
+      best = layers.map(layer => [...layer]);
+    };
     change();
-    const now = straighten();
-    if (now < fewest) fewest = now;
-    else layers.forEach((layer, i) => { layer.splice(0, layer.length, ...before[i]); settle(layer); });
+    compare(crossings());
+    compare(straighten());
+    layers.forEach((layer, i) => { layer.splice(0, layer.length, ...best[i]); settle(layer); });
   };
   attempt(unfold);
   // Turning a row of partners around can free lines that are still crossed. In a very large family it takes seconds, so it is left out.
