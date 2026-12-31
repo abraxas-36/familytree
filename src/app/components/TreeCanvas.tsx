@@ -150,13 +150,17 @@ export default function TreeCanvas({ people, selected, fileUrl, onSelect }: Prop
       now.scale(1 / now.k).translate(width / 2 - x * scale - now.x, height / 2 - y * scale - now.y).scale(scale));
   }, [tree]);
 
-  const fit = useCallback(() => {
+  /** Shows everyone, or the area around the first person when names would get too small to read. */
+  const fit = useCallback((smallest = 0) => {
     const shown = nodesOf(tree!).filter(node => node.data.visible);
     if (!shown.length) return;
     const { width, height } = viewOf(tree!).svg.node().getBoundingClientRect();
     const [left, right] = [Math.min(...shown.map(n => n.x)) - 80, Math.max(...shown.map(n => n.x)) + 80];
     const [top, bottom] = [Math.min(...shown.map(n => n.y)) - 50, Math.max(...shown.map(n => n.y)) + 100];
-    move(Math.min(1.25, (width - 40) / (right - left), (height - 150) / (bottom - top)), (left + right) / 2, (top + bottom) / 2);
+    const scale = Math.min(1.25, (width - 40) / (right - left), (height - 150) / (bottom - top));
+    const home = tree!.root as TreeNode;
+    if (scale < smallest) move(smallest, home.x, home.y);
+    else move(scale, (left + right) / 2, (top + bottom) / 2);
   }, [tree, move]);
 
   const nodeOf = useCallback((id: string | null) => nodesOf(tree!).find(node => node.data.id === id), [tree]);
@@ -177,7 +181,7 @@ export default function TreeCanvas({ people, selected, fileUrl, onSelect }: Prop
     dress(tree, people, selected, fileUrl);
     showFold();
     if (node) move(null, node.x, node.y);
-    else fit();
+    else fit(.6);
   }, [tree, people, selected, fileUrl, nodeOf, showFold, move, fit]);
 
   const toggleFold = () => {
@@ -201,7 +205,7 @@ export default function TreeCanvas({ people, selected, fileUrl, onSelect }: Prop
           {fold && <button onClick={toggleFold}>{fold} branch</button>}
           <button aria-label="Zoom out" onClick={() => zoomBy(1 / 1.3)}>−</button>
           <button aria-label="Zoom in" onClick={() => zoomBy(1.3)}>+</button>
-          <button onClick={fit}>Fit</button>
+          <button onClick={() => fit()}>Fit</button>
         </div>
       )}
     </>
