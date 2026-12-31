@@ -154,10 +154,10 @@ label > :is(input, select, textarea) { margin-top: 4px; font-size: 16px; }
 .link-row input:nth-of-type(n + 2) { grid-column: 1; }
 
 /* Add and edit: the person takes their place on the tree while they are being named */
-aside:has(.person-form) { padding-bottom: 0; }
+aside:has(.person-form) { padding: 40px 48px 0; }
 .person-form { display: flex; flex-direction: column; min-height: 100%; }
-.person-form h2 { font-size: 18px; letter-spacing: 0; margin: 0 0 24px; }
-.place { display: grid; justify-items: center; margin-bottom: 28px; }
+.person-form h2 { font-size: 18px; letter-spacing: 0; margin: 0 0 36px; }
+.place { display: grid; justify-items: center; margin-bottom: 44px; }
 .place i { width: 0; height: 32px; border-left: 2px solid; }
 .place.pet i { border-left: 3px dotted; }
 .couple { position: relative; display: flex; align-items: flex-start; justify-content: center; max-width: 100%; }
@@ -170,23 +170,23 @@ aside:has(.person-form) { padding-bottom: 0; }
 .couple:has(.kin + .kin)::after { content: ''; position: absolute; top: 24px; bottom: 0; left: calc(50% - 1px); border-left: 2px solid; }
 .pet .couple:has(.kin + .kin)::after { border-left: 3px dotted; }
 /* A partner stands to the left, so the new circle stays above its name */
-.couple:has(> .node) > .kin { position: absolute; top: 20px; right: calc(100% + 16px); }
-.kin + .node::before { content: ''; position: absolute; top: 40px; right: calc(100% + 3px); width: 50px; border-top: 2px solid var(--ink); }
-.name-field { margin-top: 8px; padding: 4px 0; border: 0; font-size: 34px; font-weight: 600; line-height: 1.15; letter-spacing: -.02em; text-align: center; outline: 0; }
+.couple:has(> .node) > .kin { position: absolute; top: 20px; right: calc(100% + 8px); }
+.kin + .node::before { content: ''; position: absolute; top: 40px; right: calc(100% + 3px); width: 42px; border-top: 2px solid var(--ink); }
+.name-field { margin-top: 16px; padding: 4px 0; border: 0; font-size: 34px; font-weight: 600; line-height: 1.15; letter-spacing: -.02em; text-align: center; outline: 0; }
 .name-field:focus { box-shadow: 0 2px var(--ink); }
 .person-form .row { display: grid; grid-template-columns: 110px minmax(0, 1fr); align-items: baseline; margin: 0; font-size: 16px; color: var(--soft); border-bottom: 1px solid var(--hair); }
-.row > :is(input, select, textarea) { margin: 0; min-height: 48px; padding: 12px 0; border: 0; outline: 0; color: var(--ink); }
+.row > :is(input, select, textarea) { margin: 0; min-height: 56px; padding: 16px 0; border: 0; outline: 0; color: var(--ink); }
 .person-form .row:focus-within { border-color: var(--ink); box-shadow: 0 1px var(--ink); }
 .row select { margin-left: -4px; }
 .row textarea { resize: none; field-sizing: content; }
 .person-form details { border-bottom: 1px solid var(--hair); }
-.person-form details[open] { padding-bottom: 16px; }
+.person-form details[open] { padding-bottom: 24px; }
 .person-form details .row:last-child { border-bottom-color: transparent; }
-summary { display: flex; justify-content: space-between; align-items: center; min-height: 48px; cursor: pointer; list-style: none; }
+summary { display: flex; justify-content: space-between; align-items: center; min-height: 56px; cursor: pointer; list-style: none; }
 summary::-webkit-details-marker { display: none; }
 summary::after { content: '+'; font-size: 24px; line-height: 1; }
 details[open] > summary::after { content: '−'; }
-.person-form .actions { position: sticky; bottom: 0; margin-top: auto; padding: 20px 0; gap: 24px; background: var(--paper); }
+.person-form .actions { position: sticky; bottom: 0; margin-top: auto; padding: 32px 0; gap: 24px; background: var(--paper); }
 .person-form .primary { flex: 1; min-height: 48px; font-weight: 600; }
 
 dialog { width: min(880px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; border: 0; padding: 20px; background: var(--paper); color: var(--ink); }
@@ -200,6 +200,8 @@ dialog form { display: grid; grid-template-columns: 2fr 1fr auto; gap: 0 12px; a
 @media (max-width: 760px) {
   .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
   aside { width: auto; height: 64dvh; padding: 8px 20px 40px; }
+  aside:has(.person-form) { padding: 24px 24px 0; }
+  .person-form .actions { padding: 16px 0 24px; }
   main::before { height: 100px; }
   main h1 { font-size: 22px; top: 62px; left: 20px; }
   .toolbar { left: 20px; top: 8px; }
