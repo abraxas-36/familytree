@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { People, Person, Tree } from '../src/types/family';
-import { applyChanges, deletePeople, EMPTY_PERSON, firstNameOf, initialsOf, kinOf, lastNameOf, namesIn, peopleNamed, partnersOf, relationsOf, savePerson, webAddress, searchPeople, siblingsOf } from '../src/utils/family';
+import { applyChanges, deletePeople, EMPTY_PERSON, firstNameOf, initialsOf, isoDate, kinOf, lastNameOf, namesIn, peopleNamed, partnersOf, relationsOf, savePerson, webAddress, searchPeople, siblingsOf, tidyDate } from '../src/utils/family';
 import { keepCouplesTogether, litLinks, placeTogether, SPACE, toGraph } from '../src/utils/graph';
 
 const sample: Tree = JSON.parse(readFileSync('config/sample-family.json', 'utf8'));
@@ -152,4 +152,11 @@ test('names split into first and last, and filter the tree without cutting anyon
   const smiths = peopleNamed(people, 'last', 'Smith');
   assert.deepEqual(Object.keys(smiths), ['a', 'd', 'rex']);
   assert.ok(connected(smiths));
+});
+
+test('typed dates settle on MM-DD-YYYY, and older free text is left alone', () => {
+  assert.deepEqual(['5/12/1932', '05121932', ' 5-1-1932 '].map(tidyDate), ['05-12-1932', '05-12-1932', '05-01-1932']);
+  for (const kept of ['', '1932', 'August 2025', '12 May 1932', '25/12/1932']) assert.equal(tidyDate(kept), kept);
+  assert.equal(isoDate('02-29-2024'), '2024-02-29');
+  assert.deepEqual(['02-29-2023', '13-01-2000', '1932', ''].map(isoDate), ['', '', '', '']);
 });

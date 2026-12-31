@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import type { People, Person, WebLink } from '@/types/family';
-import { descendantsOf, firstNameOf, initialsOf, lastNameOf, lifespan } from '@/utils/family';
+import { descendantsOf, firstNameOf, initialsOf, isoDate, lastNameOf, lifespan, tidyDate } from '@/utils/family';
 import { PAW } from './TreeCanvas';
 
 /** What the form was opened for. personId is missing for someone new. */
@@ -71,16 +71,36 @@ export default function PersonForm({ people, draft, fileUrl, onDirty, onSave, on
     event.preventDefault();
     setSaving(true);
     const last = lastNameOf(person).trim();
-    await onSave({ ...person, name: isPet ? person.name.trim() : fullName(firstNameOf(person).trim(), last), ...(!isPet && { lastName: last }) });
+    await onSave({ ...person, born: tidyDate(person.born), died: tidyDate(person.died), name: isPet ? person.name.trim() : fullName(firstNameOf(person).trim(), last), ...(!isPet && { lastName: last }) });
     setSaving(false);
   };
 
-  const text = (field: 'birthName' | 'born' | 'died' | 'birthplace', title: string, placeholder = '') => (
+  const text = (field: 'birthName' | 'birthplace', title: string, placeholder = '') => (
     <label className="row">
       {title}
       <input value={person[field]} placeholder={placeholder} maxLength={200} autoComplete="off" onChange={event => change({ [field]: event.target.value })} />
     </label>
   );
+  const date = (field: 'born' | 'died', title: string) => {
+    const value = person[field];
+    const tidy = tidyDate(value);
+    // Dates saved before there was a set format stay as they are until someone changes them.
+    const saved = draft.personId && people[draft.personId]?.[field];
+    const valid = !tidy || value === saved || /^\d{4}$/.test(tidy) || isoDate(tidy);
+    return (
+      <label className="row date">
+        {title}
+        <input value={value} placeholder="MM-DD-YYYY or year" maxLength={200} inputMode="numeric" autoComplete="off"
+          ref={input => { input?.setCustomValidity(valid ? '' : 'Use MM-DD-YYYY, such as 05-12-1932, or only the year.'); }}
+          onChange={event => change({ [field]: event.target.value })} onBlur={() => { if (tidy !== value) change({ [field]: tidy }); }} />
+        <span>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 4.5h15v13h-15zM2.5 8.5h15M6.5 2v4M13.5 2v4" /></svg>
+          <input type="date" aria-label={`${title}: choose from a calendar`} title="Choose from a calendar" tabIndex={-1} value={isoDate(tidy)}
+            onChange={event => change({ [field]: event.target.value.replace(/^(\d+)-(\d+)-(\d+)$/, '$2-$3-$1') })} />
+        </span>
+      </label>
+    );
+  };
   const parent = (index: number, title: string) => (
     <label className="row">
       {title}
@@ -114,8 +134,8 @@ export default function PersonForm({ people, draft, fileUrl, onDirty, onSave, on
         </div>
         {draft.childId && people[draft.childId] && <><i />{relative(draft.childId)}</>}
       </div>
-      {text('born', 'Born', isPet ? '2019 or May 2019' : '1932 or 12 May 1932')}
-      {text('died', 'Died', 'Leave blank if living')}
+      {date('born', 'Born')}
+      {date('died', 'Died')}
       {!isPet && text('birthplace', 'Birthplace')}
       {!isPet && text('birthName', 'Maiden name', 'Last name at birth, if different')}
       <label className="row">
